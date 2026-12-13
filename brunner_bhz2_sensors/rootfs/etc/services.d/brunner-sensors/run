@@ -1,0 +1,18 @@
+#!/command/with-contenv bashio
+set -Eeuo pipefail
+
+bashio::log.info "Starting BRUNNER BHZ2 read-only collector"
+
+# bashio::services.available is the Bashio API for provider discovery.
+if ! bashio::services.available mqtt; then
+  bashio::log.fatal "No MQTT service provider registered. Configure a Mosquitto add-on."
+  exit 1
+fi
+export MQTT_HOST="$(bashio::services mqtt host)"
+export MQTT_PORT="$(bashio::services mqtt port)"
+export MQTT_USERNAME="$(bashio::services mqtt username)"
+export MQTT_PASSWORD="$(bashio::services mqtt password)"
+MQTT_SSL="$(bashio::services mqtt ssl)"
+export MQTT_SSL
+
+exec python3 -u /app/collector.py
