@@ -1,0 +1,87 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import collector
+
+
+class Message:
+    def wait_for_publish(self, timeout=None): pass
+    def is_published(self): return True
+
+
+class Mqtt:
+    def __init__(self):
+        self.messages = []
+        self.disconnected = False
+        self.will = None
+        self._online_needed = collector.threading.Event()
+    def publish(self, topic, payload, qos, retain):
+        self.messages.append((topic, payload, qos, retain))
+        return Message()
+    def disconnect(self): self.disconnected = True
+    def loop_stop(self): pass
+    def will_set(self, topic, payload, qos, retain): self.will = (topic, payload, qos, retain)
+
+
+class Rpc:
+    def __init__(self, host): pass
+    def __enter__(self): return self
+    def __exit__(self, *_): pass
+    def login_read_only(self): return "mock-gecan"
+    def read_parameter(self, address): return 123, 12.3
+
+
+class StopAfterCycle:
+    checks = 0
+    def __init__(self): pass
+    def is_set(self):
+        type(self).checks += 1
+        return type(self).checks > 1
+    def wait(self, _): return False
+    def set(self): pass
+
+
+class SimulatedRunTests(unittest.TestCase):
+    def test_full_cycle_publishes_discovery_and_shutdown_availability(self):
+        mqtt = Mqtt()
+        StopAfterCycle.checks = 0
+        with (
+            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300}),
+            patch.object(collector, "mqtt_service", return_value=("mock-broker", 1883, None, None, False)),
+            patch.object(collector, "mqtt_client", return_value=mqtt),
+            patch.object(collector, "RPCClient", Rpc),
+            patch.object(collector.signal, "signal"),
+        ):
+            collector.run(stop_event_factory=StopAfterCycle, client_factory=lambda *args: mqtt)
+        configs = [(t, json.loads(p)) for t, p, _, _ in mqtt.messages if t.endswith("/config")]
+        states = [(t, p.decode()) for t, p, _, _ in mqtt.messages if t.endswith("/state")]
+        self.assertEqual(len(configs), 4)
+        self.assertEqual(len(states), 4)
+        self.assertTrue(all("command_topic" not in c for _, c in configs))
+        self.assertTrue(all(c["expire_after"] == 900 for _, c in configs))
+        self.assertIn(("brunner_bhz2/status", b"online", 1, True), mqtt.messages)
+        self.assertIn(("brunner_bhz2/status", b"offline", 1, True), mqtt.messages)
+        self.assertTrue(mqtt.disconnected)
+
+    def test_reconnect_after_retained_offline_restores_online_after_read(self):
+        mqtt = Mqtt()
+        mqtt.messages.append(("brunner_bhz2/status", b"offline", 1, True))
+        mqtt._online_needed.set()
+        StopAfterCycle.checks = 0
+        with (
+            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300}),
+            patch.object(collector, "mqtt_service", return_value=("mock-broker", 1883, None, None, False)),
+            patch.object(collector, "mqtt_client", return_value=mqtt),
+            patch.object(collector, "RPCClient", Rpc),
+            patch.object(collector.signal, "signal"),
+        ):
+            collector.run(stop_event_factory=StopAfterCycle, client_factory=lambda *args: mqtt)
+        self.assertIn(("brunner_bhz2/status", b"online", 1, True), mqtt.messages)
+        self.assertFalse(mqtt._online_needed.is_set())
+
+
+if __name__ == "__main__": unittest.main()
