@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.env
+*.log
+*.db
+*.sqlite
+*.pem
+*.key
+options.yaml
+options.local.yaml
+brunner_bhz2_sensors/options.yaml
+brunner_bhz2_sensors/app/smoke-options.json
+brunner_bhz2_sensors/app/mock-mqtt-options.json
+brunner_bhz2_sensors/options.example.yaml
+TELEMETRY_CANDIDATES.txt
