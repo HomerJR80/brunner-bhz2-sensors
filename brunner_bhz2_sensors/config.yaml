@@ -1,0 +1,19 @@
+name: BRUNNER BHZ2 Sensoren
+version: "0.1.0"
+slug: brunner_bhz2_sensors
+description: Read-only BRUNNER BHZ 2.0 sensor collector over GECAN RPC with MQTT Discovery.
+url: https://github.com/HomerJR80/brunner-bhz2-sensors/tree/main/brunner_bhz2_sensors
+arch:
+  - amd64
+init: false
+startup: application
+boot: manual
+stage: experimental
+services:
+  - mqtt:need
+options:
+  controller_host: ""
+  update_interval: 300
+schema:
+  controller_host: str
+  update_interval: int(60,3600)
