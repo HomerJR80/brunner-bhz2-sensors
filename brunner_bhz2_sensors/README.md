@@ -1,0 +1,86 @@
+# BRUNNER BHZ 2.0 Sensors — read-only Home Assistant add-on
+
+A small Home Assistant add-on that reads four user-confirmed sensors from the BRUNNER BHZ 2.0 display over GECAN TCP/RPC (port 5434) and publishes sensor-only MQTT Discovery entities.
+
+Initial allowlist:
+- Outdoor temperature S11 (`2.2.0.16`)
+- Buffer top S03 (`2.2.0.8`)
+- Buffer middle S04 (`2.2.0.9`)
+- Buffer bottom S05 (`2.2.0.10`)
+
+The initial build contains no arbitrary parameter tuples, RPC setters, service-level RPCs, TCP/5433 broadcast client, command topics, or Home Assistant Core API access. A read-only GECAN RPC request can still cause network/CAN/cache activity. Do not use this add-on for safety interlocks or combustion control.
+
+## Status
+
+Experimental prototype. Locally, 17 unit/simulation/mock-broker tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker. It has **not** been run inside a Home Assistant Supervisor and has not been validated against all four live sensor values through this collector.
+
+## Supported platforms
+
+`amd64`. Other architectures are not advertised until they have been built and tested.
+
+## Requirements
+
+- Home Assistant OS or Supervised with Add-on Supervisor.
+- Verified target: Home Assistant OS 18.4, Core 2026.12.2, Supervisor 2026.12.2 on amd64.
+- BRUNNER BHZ 2.0 display reachable from the add-on container on TCP 5434.
+- A Supervisor MQTT provider registered with `mqtt:need` (the Mosquitto broker is present on the verified target).
+- The live-tested firmware/library combination. The protocol reference is unofficial reverse engineering; vendor compatibility is not guaranteed.
+
+## Configuration
+
+| Option | Default | Description |
+|---|---|---|
+| `controller_host` | empty | IP or hostname of the BHZ 2.0 display; required. The empty distributable default prevents accidental startup until configured. |
+| `update_interval` | `300` seconds (5 minutes) | Poll interval; allowed range 60–3600 seconds. |
+
+The add-on declares `mqtt:need`; a Supervisor MQTT provider is required. Host, port and credentials are retrieved through Supervisor service discovery and are not entered in add-on options.
+- MQTT TLS uses the Supervisor-reported `ssl` flag; certificate verification uses the container trust store.
+
+## Install from this repository
+
+The repository layout is one add-on folder beside root `repository.yaml`:
+
+```
+repository.yaml
+brunner_bhz2_sensors/
+  config.yaml
+  Dockerfile
+  README.md
+  options.json
+  build.yaml
+  app/collector.py
+  app/test_collector.py
+  rootfs/etc/services.d/brunner-sensors/run
+```
+
+After adding the app repository in HA, set `controller_host` to the display IP and keep `update_interval` at 300 seconds for the first trial.
+
+## Security / data flow
+
+- App requests only version (`0x00`), level-1 read login (`0x05`), and fixed getter (`0x3B`) operations.
+- App aborts with a clear error if `controller_host` is blank or whitespace, if the granted security level is not exactly 1, or if the GECAN API version is unexpected.
+- The only four hardcoded tuples are S11/S03/S04/S05. The disconnected DHW sensor S09 is intentionally excluded.
+- No privileged mode, host networking, host devices, custom Linux capabilities, ports, SSH/Telnet, or HA Core/Supervisor admin API access is requested. Network access is limited by implementation to the configured controller TCP/5434 and Supervisor-discovered MQTT broker.
+- Configuration and source contain no vendor firmware, the full parameter XML, or private credentials. The level-1 protocol key is publicly documented in an unofficial community reference, not a user secret.
+- Reads generate RPC traffic and may lead to CAN/cache reads. Use a conservative interval and do not reduce below the schema minimum without reviewing load/behavior.
+- Failed polling marks all sensors unavailable after the first failed poll. A crash is reported unavailable via the MQTT Last Will; normal shutdown also publishes offline.
+
+## Development checks
+
+Run the complete local tests:
+
+```
+python3 -m unittest discover -s app -p 'test_*.py' -v
+```
+
+Build locally for AMD64 using Docker:
+
+```
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.0 -t local/brunner-bhz2-sensors:0.1.0 .
+```
+
+The MQTT mock test uses host networking only for its local test container to connect to a mock broker bound on loopback; this is not enabled for the add-on runtime. Never point offline tests at the real appliance. No live query through the add-on or HA Supervisor validation has been performed.
+
+## License / attribution
+
+No license has been selected for the newly written collector yet. The GECAN wire protocol and read-only access method are based on public, unofficial reverse-engineering notes. Before public release, select a license for our code and ensure all included material is independently authored and distributable.
