@@ -1,12 +1,14 @@
 # BRUNNER BHZ 2.0 Sensors — read-only Home Assistant add-on
 
-A small Home Assistant add-on that reads four user-confirmed sensors from the BRUNNER BHZ 2.0 display over GECAN TCP/RPC (port 5434) and publishes sensor-only MQTT Discovery entities.
+A small Home Assistant add-on that reads six user-confirmed sensors from the BRUNNER BHZ 2.0 display over GECAN TCP/RPC (port 5434) and publishes sensor-only MQTT Discovery entities.
 
-Initial allowlist:
+Fixed allowlist:
 - Outdoor temperature S11 (`2.2.0.16`)
 - Buffer top S03 (`2.2.0.8`)
 - Buffer middle S04 (`2.2.0.9`)
 - Buffer bottom S05 (`2.2.0.10`)
+- Combustion chamber T1 (`3.3.0.0`)
+- Chimney T3 (`3.3.0.2`)
 
 The initial build contains no arbitrary parameter tuples, RPC setters, service-level RPCs, TCP/5433 broadcast client, command topics, or Home Assistant Core API access. A read-only GECAN RPC request can still cause network/CAN/cache activity. Do not use this add-on for safety interlocks or combustion control.
 
@@ -53,16 +55,17 @@ brunner_bhz2_sensors/
   rootfs/etc/services.d/brunner-sensors/run
 ```
 
-After adding the app repository in HA, set `controller_host` to the display IP and keep `update_interval` at 300 seconds for the first trial.
+After adding the app repository in HA, set `controller_host` to the display IP and keep `update_interval` at 300 seconds for the first trial. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new discovery metadata.
 
 ## Security / data flow
 
 - App requests only version (`0x00`), level-1 read login (`0x05`), and fixed getter (`0x3B`) operations.
 - App aborts with a clear error if `controller_host` is blank or whitespace, if the granted security level is not exactly 1, or if the GECAN API version is unexpected.
-- The only four hardcoded tuples are S11/S03/S04/S05. The disconnected DHW sensor S09 is intentionally excluded.
+- The only six hardcoded tuples are S11/S03/S04/S05 and confirmed combustion T1/chimney T3. The disconnected DHW sensor S09 is intentionally excluded.
 - No privileged mode, host networking, host devices, custom Linux capabilities, ports, SSH/Telnet, or HA Core/Supervisor admin API access is requested. Network access is limited by implementation to the configured controller TCP/5434 and Supervisor-discovered MQTT broker.
 - Configuration and source contain no vendor firmware, the full parameter XML, or private credentials. The level-1 protocol key is publicly documented in an unofficial community reference, not a user secret.
 - Reads generate RPC traffic and may lead to CAN/cache reads. Use a conservative interval and do not reduce below the schema minimum without reviewing load/behavior.
+- Friendly names omit the repeated BRUNNER prefix. MQTT Discovery sets explicit `default_entity_id` values for all six sensors (for example `sensor.brunner_bhz_2_0_aussentemperatur_s11`). Home Assistant only uses `default_entity_id` when first registering the stable `unique_id`; it does not rename an already registered entity. Keep `unique_id` unchanged. If deleting old entities in HA, remove their retained MQTT Discovery config messages too; otherwise old entities may be rediscovered. This add-on does not delete or modify retained old discovery topics.
 - Failed polling marks all sensors unavailable after the first failed poll. A crash is reported unavailable via the MQTT Last Will; normal shutdown also publishes offline.
 
 ## Development checks
@@ -76,7 +79,7 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.0 -t local/brunner-bhz2-sensors:0.1.0 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.3 -t local/brunner-bhz2-sensors:0.1.3 .
 ```
 
 The MQTT mock test uses host networking only for its local test container to connect to a mock broker bound on loopback; this is not enabled for the add-on runtime. Never point offline tests at the real appliance. No live query through the add-on or HA Supervisor validation has been performed.

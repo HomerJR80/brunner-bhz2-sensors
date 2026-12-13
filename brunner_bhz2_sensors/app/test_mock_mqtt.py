@@ -9,7 +9,7 @@ from pathlib import Path
 import collector
 
 APP = Path(__file__).resolve().parent
-IMAGE = "local/brunner-bhz2-sensors:0.1.0"
+IMAGE = "local/brunner-bhz2-sensors:0.1.3"
 
 
 def read_exact(sock, size):
@@ -117,8 +117,15 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         cfg = [m for m in broker.messages if m[0].endswith("/config")]
         states = [m for m in broker.messages if m[0].endswith("/state")]
-        self.assertEqual(len(cfg), 4)
-        self.assertEqual(len(states), 4)
+        self.assertEqual(len(cfg), 6)
+        self.assertEqual(len(states), 6)
+        by_topic = {topic: json.loads(payload) for topic, payload, _, _ in cfg}
+        self.assertIn("combustion_temperature_t1", " ".join(by_topic))
+        self.assertIn("chimney_temperature_t3", " ".join(by_topic))
+        self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["unique_id"],
+                         "brunner_bhz2_outdoor_temperature_s11")
+        self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["default_entity_id"],
+                         "sensor.brunner_bhz_2_0_aussentemperatur_s11")
         self.assertTrue(all(q == 1 and retain for _,_,q,retain in cfg+states))
         self.assertTrue(any(t == "brunner_bhz2/status" and p == b"online" for t,p,_,_ in broker.messages))
         self.assertTrue(any(t == "brunner_bhz2/status" and p == b"offline" for t,p,_,_ in broker.messages))

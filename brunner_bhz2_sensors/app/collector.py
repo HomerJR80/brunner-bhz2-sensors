@@ -25,14 +25,23 @@ class Sensor:
     unit: str
     divisor: int
     signed16: bool = True
+    default_entity_id: str = ""
 
 
 # Fixed allowlist only. No config option accepts arbitrary parameter addresses.
 SENSORS = (
-    Sensor((2, 2, 0, 16), "outdoor_temperature_s11", "BRUNNER Außentemperatur S11", "°C", 10),
-    Sensor((2, 2, 0, 8), "buffer_top_s03", "BRUNNER Pufferspeicher oben S03", "°C", 10),
-    Sensor((2, 2, 0, 9), "buffer_middle_s04", "BRUNNER Pufferspeicher Mitte S04", "°C", 10),
-    Sensor((2, 2, 0, 10), "buffer_bottom_s05", "BRUNNER Pufferspeicher unten S05", "°C", 10),
+    Sensor((2, 2, 0, 16), "outdoor_temperature_s11", "Außentemperatur S11", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_aussentemperatur_s11"),
+    Sensor((2, 2, 0, 8), "buffer_top_s03", "Pufferspeicher oben S03", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_pufferspeicher_oben_s03"),
+    Sensor((2, 2, 0, 9), "buffer_middle_s04", "Pufferspeicher Mitte S04", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_pufferspeicher_mitte_s04"),
+    Sensor((2, 2, 0, 10), "buffer_bottom_s05", "Pufferspeicher unten S05", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_pufferspeicher_unten_s05"),
+    Sensor((3, 3, 0, 0), "combustion_temperature_t1", "Brennraumtemperatur T1", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_brennraumtemperatur_t1"),
+    Sensor((3, 3, 0, 2), "chimney_temperature_t3", "Schornsteintemperatur T3", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_schornsteintemperatur_t3"),
 )
 
 
@@ -195,6 +204,7 @@ def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, ex
     return {
         "name": sensor.name,
         "unique_id": f"{device_id}_{sensor.key}",
+        "default_entity_id": sensor.default_entity_id,
         "state_topic": f"{device_id}/{sensor.key}/state",
         "availability_topic": availability_topic,
         "payload_available": "online",

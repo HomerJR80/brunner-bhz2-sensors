@@ -29,9 +29,17 @@ class ProtocolTests(unittest.TestCase):
             collector.RPCClient.decode_frame(0, bad[:2], bad[2:])
 
     def test_fixed_allowlist_and_getter_encoding(self):
-        self.assertEqual(len(collector.SENSORS), 4)
+        self.assertEqual(len(collector.SENSORS), 6)
         self.assertEqual({s.address for s in collector.SENSORS}, {
-            (2, 2, 0, 16), (2, 2, 0, 8), (2, 2, 0, 9), (2, 2, 0, 10)})
+            (2, 2, 0, 16), (2, 2, 0, 8), (2, 2, 0, 9), (2, 2, 0, 10),
+            (3, 3, 0, 0), (3, 3, 0, 2)})
+        by_address = {s.address: s for s in collector.SENSORS}
+        self.assertEqual((by_address[(3, 3, 0, 0)].name, by_address[(3, 3, 0, 0)].divisor),
+                         ("Brennraumtemperatur T1", 10))
+        self.assertEqual((by_address[(3, 3, 0, 2)].name, by_address[(3, 3, 0, 2)].divisor),
+                         ("Schornsteintemperatur T3", 10))
+        self.assertEqual(by_address[(2, 2, 0, 16)].default_entity_id,
+                         "sensor.brunner_bhz_2_0_aussentemperatur_s11")
         client = collector.RPCClient("mock")
         client.sock = object()
         with patch.object(client, "call", return_value=(530).to_bytes(4, "big")) as call:
@@ -60,6 +68,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(config["expire_after"], 900)
         self.assertEqual(config["availability_topic"], "dev/status")
         self.assertNotIn("command_topic", config)
+        self.assertEqual(config["name"], "Außentemperatur S11")
+        self.assertEqual(config["unique_id"], "dev_outdoor_temperature_s11")
+        self.assertEqual(config["default_entity_id"], "sensor.brunner_bhz_2_0_aussentemperatur_s11")
 
     def test_mqtt_service_discovery_and_required_options(self):
         with patch.dict(os.environ, {}, clear=True):

@@ -59,8 +59,15 @@ class SimulatedRunTests(unittest.TestCase):
             collector.run(stop_event_factory=StopAfterCycle, client_factory=lambda *args: mqtt)
         configs = [(t, json.loads(p)) for t, p, _, _ in mqtt.messages if t.endswith("/config")]
         states = [(t, p.decode()) for t, p, _, _ in mqtt.messages if t.endswith("/state")]
-        self.assertEqual(len(configs), 4)
-        self.assertEqual(len(states), 4)
+        self.assertEqual(len(configs), 6)
+        self.assertEqual(len(states), 6)
+        configs_by_topic = {topic: config for topic, config in configs}
+        self.assertIn("homeassistant/sensor/brunner_bhz2/combustion_temperature_t1/config", configs_by_topic)
+        self.assertIn("homeassistant/sensor/brunner_bhz2/chimney_temperature_t3/config", configs_by_topic)
+        self.assertEqual(configs_by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["unique_id"],
+                         "brunner_bhz2_outdoor_temperature_s11")
+        self.assertEqual(configs_by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["default_entity_id"],
+                         "sensor.brunner_bhz_2_0_aussentemperatur_s11")
         self.assertTrue(all("command_topic" not in c for _, c in configs))
         self.assertTrue(all(c["expire_after"] == 900 for _, c in configs))
         self.assertIn(("brunner_bhz2/status", b"online", 1, True), mqtt.messages)
