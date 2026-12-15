@@ -38,7 +38,7 @@ Experimental prototype. Locally, 17 unit/simulation/mock-broker tests have passe
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | IP or hostname of the BHZ 2.0 display; required. The empty distributable default prevents accidental startup until configured. |
-| `update_interval` | `300` seconds (5 minutes) | Poll interval; allowed range 60–3600 seconds. |
+| `update_interval` | `300` seconds (default) | Poll interval; allowed range 1–3600 seconds. A 1-second interval may cause sustained network/CAN/cache activity; use only after considering the load measured for your own installation. |
 
 The add-on declares `mqtt:need`; a Supervisor MQTT provider is required. Host, port and credentials are retrieved through Supervisor service discovery and are not entered in add-on options.
 - MQTT TLS uses the Supervisor-reported `ssl` flag; certificate verification uses the container trust store.
@@ -60,7 +60,7 @@ brunner_bhz2_sensors/
   rootfs/etc/services.d/brunner-sensors/run
 ```
 
-After adding the app repository in HA, set `controller_host` to the display IP and keep `update_interval` at 300 seconds for the first trial. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new discovery metadata.
+After adding the app repository in HA, set `controller_host` to the display IP. The source default is 1 second, but the previous configured 300 seconds may be safer as a starting value: the BHZ test measured a 1-second cadence with four getters per poll, not the current eleven-value poll set, and it does not prove that sustained 1-second polling is harmless. Set the interval deliberately after reviewing load/behavior. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new defaults.
 
 ## Security / data flow
 
@@ -86,7 +86,7 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.5 -t local/brunner-bhz2-sensors:0.1.5 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.6 -t local/brunner-bhz2-sensors:0.1.6 .
 ```
 
 The MQTT mock test uses host networking only for its local test container to connect to a mock broker bound on loopback; this is not enabled for the add-on runtime. Never point offline tests at the real appliance. No live query through the add-on or HA Supervisor validation has been performed.

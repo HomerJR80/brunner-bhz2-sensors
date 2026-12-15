@@ -170,6 +170,10 @@ def load_options(path: str = "/data/options.json") -> dict[str, Any]:
         data = json.load(f)
     if not isinstance(data, dict):
         raise ValueError("add-on options must be a JSON object")
+    interval = data.get("update_interval", 300)
+    if not isinstance(interval, int) or isinstance(interval, bool) or not 1 <= interval <= 3600:
+        raise ValueError("update_interval must be an integer between 1 and 3600 seconds")
+    data["update_interval"] = interval
     return data
 
 

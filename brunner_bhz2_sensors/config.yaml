@@ -1,5 +1,5 @@
 name: BHZ 2.0 Sensoren
-version: "0.1.5"
+version: "0.1.6"
 slug: brunner_bhz2_sensors
 description: Read-only sensor collector over GECAN RPC with MQTT Discovery.
 url: https://github.com/HomerJR80/brunner-bhz2-sensors/tree/main/brunner_bhz2_sensors
@@ -16,4 +16,4 @@ options:
   update_interval: 300
 schema:
   controller_host: str
-  update_interval: int(60,3600)
+  update_interval: int(1,3600)
