@@ -29,10 +29,11 @@ class ProtocolTests(unittest.TestCase):
             collector.RPCClient.decode_frame(0, bad[:2], bad[2:])
 
     def test_fixed_allowlist_and_getter_encoding(self):
-        self.assertEqual(len(collector.SENSORS), 6)
+        self.assertEqual(len(collector.SENSORS), 11)
         self.assertEqual({s.address for s in collector.SENSORS}, {
             (2, 2, 0, 16), (2, 2, 0, 8), (2, 2, 0, 9), (2, 2, 0, 10),
-            (3, 3, 0, 0), (3, 3, 0, 2)})
+            (3, 3, 0, 0), (3, 3, 0, 2), (2, 3, 0, 6), (2, 3, 0, 2),
+            (2, 2, 0, 15), (2, 6, 0, 23), (2, 2, 0, 1)})
         by_address = {s.address: s for s in collector.SENSORS}
         self.assertEqual((by_address[(3, 3, 0, 0)].name, by_address[(3, 3, 0, 0)].divisor),
                          ("Brennraumtemperatur T1", 10))
@@ -40,6 +41,8 @@ class ProtocolTests(unittest.TestCase):
                          ("Schornsteintemperatur T3", 10))
         self.assertEqual(by_address[(2, 2, 0, 16)].default_entity_id,
                          "sensor.brunner_bhz_2_0_aussentemperatur_s11")
+        self.assertEqual(by_address[(2, 3, 0, 6)].name, "Warmwasser-Zirkulationspumpe A07")
+        self.assertEqual(by_address[(2, 2, 0, 1)].unit, "L/min")
         client = collector.RPCClient("mock")
         client.sock = object()
         with patch.object(client, "call", return_value=(530).to_bytes(4, "big")) as call:
@@ -71,6 +74,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(config["name"], "Außentemperatur S11")
         self.assertEqual(config["unique_id"], "dev_outdoor_temperature_s11")
         self.assertEqual(config["default_entity_id"], "sensor.brunner_bhz_2_0_aussentemperatur_s11")
+        pump = next(s for s in collector.SENSORS if s.key == "dhw_circulation_pump_a07")
+        pump_config = collector.discovery_config(pump, "dev", "dev/status", 900)
+        self.assertEqual(pump_config["device_class"], "enum")
+        self.assertEqual(pump_config["options"], ["Aus", "Ein"])
+        self.assertNotIn("state_class", pump_config)
+        self.assertNotIn("unit_of_measurement", pump_config)
+        flow = next(s for s in collector.SENSORS if s.key == "dhw_flow_t2")
+        self.assertEqual(collector.discovery_config(flow, "dev", "dev/status")["device_class"], "volume_flow_rate")
 
     def test_mqtt_service_discovery_and_required_options(self):
         with patch.dict(os.environ, {}, clear=True):

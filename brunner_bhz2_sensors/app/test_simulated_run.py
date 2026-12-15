@@ -59,11 +59,13 @@ class SimulatedRunTests(unittest.TestCase):
             collector.run(stop_event_factory=StopAfterCycle, client_factory=lambda *args: mqtt)
         configs = [(t, json.loads(p)) for t, p, _, _ in mqtt.messages if t.endswith("/config")]
         states = [(t, p.decode()) for t, p, _, _ in mqtt.messages if t.endswith("/state")]
-        self.assertEqual(len(configs), 6)
-        self.assertEqual(len(states), 6)
+        self.assertEqual(len(configs), 11)
+        self.assertEqual(len(states), 11)
         configs_by_topic = {topic: config for topic, config in configs}
         self.assertIn("homeassistant/sensor/brunner_bhz2/combustion_temperature_t1/config", configs_by_topic)
         self.assertIn("homeassistant/sensor/brunner_bhz2/chimney_temperature_t3/config", configs_by_topic)
+        for key in ("dhw_circulation_pump_a07", "dhw_loading_pump_a03", "dhw_circulation_return_s10", "dhw_circulation_setpoint", "dhw_flow_t2"):
+            self.assertIn(f"homeassistant/sensor/brunner_bhz2/{key}/config", configs_by_topic)
         self.assertEqual(configs_by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["unique_id"],
                          "brunner_bhz2_outdoor_temperature_s11")
         self.assertEqual(configs_by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["default_entity_id"],

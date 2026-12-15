@@ -9,7 +9,7 @@ from pathlib import Path
 import collector
 
 APP = Path(__file__).resolve().parent
-IMAGE = "local/brunner-bhz2-sensors:0.1.3"
+IMAGE = "local/brunner-bhz2-sensors:0.1.4"
 
 
 def read_exact(sock, size):
@@ -117,11 +117,15 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         cfg = [m for m in broker.messages if m[0].endswith("/config")]
         states = [m for m in broker.messages if m[0].endswith("/state")]
-        self.assertEqual(len(cfg), 6)
-        self.assertEqual(len(states), 6)
+        self.assertEqual(len(cfg), 11)
+        self.assertEqual(len(states), 11)
         by_topic = {topic: json.loads(payload) for topic, payload, _, _ in cfg}
         self.assertIn("combustion_temperature_t1", " ".join(by_topic))
         self.assertIn("chimney_temperature_t3", " ".join(by_topic))
+        for key in ("dhw_circulation_pump_a07", "dhw_loading_pump_a03", "dhw_circulation_return_s10", "dhw_circulation_setpoint", "dhw_flow_t2"):
+            self.assertIn(f"homeassistant/sensor/brunner_bhz2/{key}/config", by_topic)
+        pump_msg = [m for m in broker.messages if m[0] == "brunner_bhz2/dhw_circulation_pump_a07/state"]
+        self.assertEqual(pump_msg[0][1], b"Ein")
         self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["unique_id"],
                          "brunner_bhz2_outdoor_temperature_s11")
         self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["default_entity_id"],

@@ -26,6 +26,9 @@ class Sensor:
     divisor: int
     signed16: bool = True
     default_entity_id: str = ""
+    device_class: str = "temperature"
+    state_class: str = "measurement"
+    suggested_display_precision: int = 1
 
 
 # Fixed allowlist only. No config option accepts arbitrary parameter addresses.
@@ -42,6 +45,19 @@ SENSORS = (
            default_entity_id="sensor.brunner_bhz_2_0_brennraumtemperatur_t1"),
     Sensor((3, 3, 0, 2), "chimney_temperature_t3", "Schornsteintemperatur T3", "°C", 10,
            default_entity_id="sensor.brunner_bhz_2_0_schornsteintemperatur_t3"),
+    Sensor((2, 3, 0, 6), "dhw_circulation_pump_a07", "Warmwasser-Zirkulationspumpe A07", "", 1,
+           default_entity_id="sensor.brunner_bhz_2_0_warmwasser_zirkulationspumpe_a07",
+           device_class="enum", state_class="", suggested_display_precision=0),
+    Sensor((2, 3, 0, 2), "dhw_loading_pump_a03", "Warmwasser-Ladepumpe A03", "", 1,
+           default_entity_id="sensor.brunner_bhz_2_0_warmwasser_ladepumpe_a03",
+           device_class="enum", state_class="", suggested_display_precision=0),
+    Sensor((2, 2, 0, 15), "dhw_circulation_return_s10", "Warmwasser-Zirkulationsrücklauf S10", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_warmwasser_zirkulationsruecklauf_s10"),
+    Sensor((2, 6, 0, 23), "dhw_circulation_setpoint", "Warmwasser-Zirkulation Solltemperatur", "°C", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_warmwasser_zirkulation_solltemperatur"),
+    Sensor((2, 2, 0, 1), "dhw_flow_t2", "Warmwasser-Volumenstrom T2", "L/min", 10,
+           default_entity_id="sensor.brunner_bhz_2_0_warmwasser_volumenstrom_t2",
+           device_class="volume_flow_rate", state_class="measurement", suggested_display_precision=1),
 )
 
 
@@ -204,16 +220,17 @@ def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, ex
     return {
         "name": sensor.name,
         "unique_id": f"{device_id}_{sensor.key}",
+        **({"device_class": sensor.device_class} if sensor.device_class else {}),
+        **({"state_class": sensor.state_class} if sensor.state_class else {}),
         "default_entity_id": sensor.default_entity_id,
         "state_topic": f"{device_id}/{sensor.key}/state",
         "availability_topic": availability_topic,
         "payload_available": "online",
         "payload_not_available": "offline",
         "expire_after": expiry,
-        "device_class": "temperature",
-        "state_class": "measurement",
-        "unit_of_measurement": sensor.unit,
-        "suggested_display_precision": 1,
+        **({"unit_of_measurement": sensor.unit} if sensor.unit else {}),
+        "suggested_display_precision": sensor.suggested_display_precision,
+        **({"options": ["Aus", "Ein"]} if sensor.device_class == "enum" else {}),
         "device": {"identifiers": [device_id], "name": "BRUNNER BHZ 2.0", "manufacturer": "BRUNNER", "model": "BHZ 2.0"},
     }
 
@@ -250,10 +267,13 @@ def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
                 version = rpc.login_read_only()
                 for sensor in SENSORS:
                     raw, value = rpc.read_parameter(sensor.address)
+                    if sensor.key in {"dhw_circulation_pump_a07", "dhw_loading_pump_a03"}:
+                        value = "Ein" if value >= 0.5 else "Aus"
                     values.append((sensor, raw, value))
             for sensor, raw, value in values:
                 topic = f"brunner_bhz2/{sensor.key}/state"
-                publish(client, topic, f"{value:.1f}".encode())
+                payload = value.encode() if isinstance(value, str) else f"{value:.1f}".encode()
+                publish(client, topic, payload)
             needs_online = getattr(client, "_online_needed", None)
             if availability != "online" or (needs_online is not None and needs_online.is_set()):
                 publish(client, availability_topic, b"online")
