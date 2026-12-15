@@ -86,7 +86,7 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.4 -t local/brunner-bhz2-sensors:0.1.4 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.5 -t local/brunner-bhz2-sensors:0.1.5 .
 ```
 
 The MQTT mock test uses host networking only for its local test container to connect to a mock broker bound on loopback; this is not enabled for the add-on runtime. Never point offline tests at the real appliance. No live query through the add-on or HA Supervisor validation has been performed.
