@@ -22,7 +22,7 @@ jobs:
       - name: ShellCheck
         run: shellcheck -x brunner_bhz2_sensors/rootfs/etc/services.d/brunner-sensors/run brunner_bhz2_sensors/rootfs/etc/services.d/brunner-sensors/finish
       - name: Hadolint
-        uses: hadolint/hadolint-action@v3.1.0
+        uses: hadolint/hadolint-action@v3.5.0
         with:
           dockerfile: brunner_bhz2_sensors/Dockerfile
       - name: Home Assistant add-on linter
