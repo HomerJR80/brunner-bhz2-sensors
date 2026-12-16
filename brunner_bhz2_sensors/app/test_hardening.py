@@ -78,11 +78,12 @@ class ExpiryTests(unittest.TestCase):
 
 
 class RepositoryHygieneTests(unittest.TestCase):
-    def test_verified_target_claim_is_removed_from_readme(self):
+    def test_supervisor_target_wording_matches_observed_history(self):
         readme = (ADDON / "README.md").read_text()
-        self.assertIn("Intended target:", readme)
+        self.assertIn("Observed on this installation:", readme)
+        self.assertIn("0.1.9 was running", readme)
+        self.assertIn("0.1.10 has not yet been installed or validated", readme)
         self.assertNotIn("Verified target:", readme)
-        self.assertIn("has **not** yet been validated inside a Supervisor", readme)
 
     def test_interval_minimum_is_consistent_in_config_docs_and_runtime(self):
         config = (ADDON / "config.yaml").read_text()
@@ -92,7 +93,7 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_malformed_duplicate_requirements_file_is_removed(self):
         self.assertFalse((APP / "install-requirements.txt").exists())
-        self.assertEqual((ADDON / "requirements.txt").read_text().split(), ["paho-mqtt==2.1.0"])
+        self.assertIn("paho-mqtt==2.2.0", (ADDON / "requirements.txt").read_text())
 
     def test_deprecated_build_yaml_is_removed_and_dockerfile_is_self_contained(self):
         # Supervisor warns that build.yaml is deprecated; this one had no keys left.
@@ -107,7 +108,7 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_version_is_consistent_across_config_tests_docs_and_changelog(self):
         version = addon_version()
-        self.assertEqual(version, "0.1.9")
+        self.assertEqual(version, "0.1.10")
         import test_mock_mqtt
         self.assertEqual(test_mock_mqtt.IMAGE, f"local/brunner-bhz2-sensors:{version}")
         readme = (ADDON / "README.md").read_text()

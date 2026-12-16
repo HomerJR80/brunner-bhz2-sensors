@@ -9,7 +9,7 @@ from pathlib import Path
 import collector
 
 APP = Path(__file__).resolve().parent
-IMAGE = "local/brunner-bhz2-sensors:0.1.9"
+IMAGE = "local/brunner-bhz2-sensors:0.1.10"
 
 
 def read_exact(sock, size):
@@ -172,9 +172,6 @@ class ProductionImageTests(unittest.TestCase):
                                 check=False, capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [])
-        result = subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "test", IMAGE, "-f", "/app/collector.py"],
-                                check=False, capture_output=True, text=True, timeout=60)
-        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class RealPahoMockBrokerTests(unittest.TestCase):

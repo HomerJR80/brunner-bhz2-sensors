@@ -35,6 +35,7 @@ EXIT_CONFIG = 78  # EX_CONFIG: fatal configuration error; never restart.
 # at 300 s, but never faster than the configured interval.
 POLL_BACKOFF_BASE = 5
 POLL_BACKOFF_MAX = 300
+OFFLINE_AFTER_FAILURES = 2
 MQTT_RECONNECT_MAX_DELAY = 120
 WAIT_SLICE = 1.0  # Main loop wake-up granularity for reconnect resync and stop.
 
@@ -323,7 +324,7 @@ def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
       republish its values and then "online", otherwise "offline". This overrides
       the broker's retained Last Will without waiting for the next poll.
     - After every successful poll: publish values, then "online".
-    - After the first failed poll: publish "offline"; retry with backoff.
+    - After the second consecutive failed poll: publish "offline"; retry with backoff.
     Raises ConfigError for fatal configuration problems before touching MQTT.
     """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -387,15 +388,21 @@ def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
             try:
                 version, values = poll_controller(host)
             except Exception as e:
+                was_healthy = healthy
                 failures += 1
-                was_healthy, healthy, latest = healthy, False, []
                 LOG.error("Read cycle failed (%d consecutive): %s", failures, e)
-                if was_healthy or failures == 1:
-                    try:
-                        publish(client, AVAILABILITY_TOPIC, b"offline")
-                    except Exception as mqtt_error:
-                        LOG.warning("Could not publish unavailable status: %s", mqtt_error)
-                        resync.set()
+                if failures >= OFFLINE_AFTER_FAILURES:
+                    healthy, latest = False, []
+                    if failures == OFFLINE_AFTER_FAILURES:
+                        try:
+                            publish(client, AVAILABILITY_TOPIC, b"offline")
+                        except Exception as mqtt_error:
+                            LOG.warning("Could not publish unavailable status: %s", mqtt_error)
+                            resync.set()
+                elif was_healthy:
+                    # Keep the last valid state published during the first transient
+                    # failure. MQTT expires it if recovery does not arrive promptly.
+                    healthy = True
             else:
                 failures, healthy, latest = 0, True, values
                 try:

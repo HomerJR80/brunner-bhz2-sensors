@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10
+
+- Removed the redundant `startup: application` setting flagged by the Home Assistant add-on linter.
+- Updated Paho MQTT to 2.2.0 after reviewing the Dependabot update.
+- Treat one failed poll as transient: retain the last good state through `expire_after`, and publish `offline` after two consecutive failed polls.
+- Clarified that 0.1.9 ran under the user's Home Assistant Supervisor; 0.1.10 still awaits installation and verification there.
+
 ## 0.1.9
 
 - Raised the minimum polling interval to 10 seconds; the previous 1-second setting opened a fresh TCP connection, logged in and read eleven parameters every second, and had no full-set live load validation.

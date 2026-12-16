@@ -15,6 +15,8 @@ This add-on reads eleven fixed telemetry values from a BRUNNER BHZ 2.0 display (
 | `controller_host` | empty | Display address; required. If it is blank, the add-on stops with a configuration error. |
 | `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll creates a new TCP connection, performs a read-only login and reads eleven parameters. Keep the interval conservative. |
 
+The minimum interval is a safety-oriented configuration limit, not a guarantee that every permitted polling frequency is harmless. No full-set live load validation has been done at 10 seconds.
+
 Sensor values expire in Home Assistant after `expire_after` = max(30 s, 3 × `update_interval`) without a fresh value.
 
 ## MQTT and TLS
@@ -34,7 +36,7 @@ If the broker is on another host or the network is not trusted, configure it to 
 
 ## Availability
 
-- If the controller is unreachable, all sensors become unavailable after the first failed poll. Retries back off from 5 s up to 300 s.
+- **Unavailable handling:** one failed controller poll is treated as a transient blip: the last good state and `online` availability remain until recovery or the configured `expire_after`. Two consecutive failed polls publish `offline`. This can delay explicit `unavailable` by one extra interval; a real transport failure still expires state after the configured timeout.
 - If the broker connection is lost, the add-on reconnects automatically. It then republishes the discovery configs, the last values and the availability state.
 - A configuration error or crash stops the add-on instead of restarting it in a loop. Check the log, fix the cause, then start the add-on again.
 

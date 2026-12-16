@@ -191,7 +191,22 @@ class ReconnectAvailabilityTests(unittest.TestCase):
         h = RunHarness(interval=10, fail=lambda n: n == 2)
         advance = lambda: setattr(h.clock, "now", h.clock.now + 10)
         client = h.run([False, advance, False])
-        self.assertEqual(status_messages(client)[-3:], [b"online", b"offline", b"offline"])
+        self.assertEqual(status_messages(client)[-2:], [b"online", b"offline"])
+
+    def test_two_consecutive_failures_publish_offline(self):
+        h = RunHarness(interval=10, fail=lambda n: n >= 2)
+        advance = lambda: setattr(h.clock, "now", h.clock.now + 10)
+        client = h.run([False, advance, False, advance, False])
+        self.assertEqual(len(h.polls), 3)
+        self.assertEqual(status_messages(client), [b"offline", b"online", b"offline", b"offline"])
+
+    def test_transient_single_poll_failure_keeps_entity_online_until_recovery(self):
+        h = RunHarness(interval=10, fail=lambda n: n == 2)
+        advance = lambda: setattr(h.clock, "now", h.clock.now + 10)
+        client = h.run([False, advance, False, advance, False])
+        self.assertEqual(len(h.polls), 3)
+        self.assertEqual(status_messages(client), [b"offline", b"online", b"online", b"offline"])
+        self.assertTrue(any(topic.endswith("/state") for topic, *_ in client.messages))
 
 
 class BackoffTests(unittest.TestCase):
@@ -358,10 +373,9 @@ class ReadmeConsistencyTests(unittest.TestCase):
         self.assertNotRegex(readme, r"default (is|of) 1 second|source default is 1")
         self.assertNotRegex(readme, r"schema minimum")
         self.assertNotIn("  options.json\n", readme)
-        self.assertIn("Intended target:", readme)
-        self.assertNotIn("Verified target:", readme)
-        self.assertIn("has **not** yet been validated inside a Supervisor", readme)
-        self.assertIn("1-second test used four getters", readme)
+        self.assertIn("Observed on this installation:", readme)
+        self.assertIn("0.1.9 was running", readme)
+        self.assertIn("0.1.10 has not yet been installed or validated", readme)
         self.assertIn("developed with the assistance of AI coding tools", readme)
         self.assertIn("repository-root `LICENSE` file", readme)
         license_text = (ADDON.parent / "LICENSE").read_text()

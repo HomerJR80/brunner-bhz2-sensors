@@ -19,7 +19,7 @@ The initial build contains no arbitrary parameter tuples, RPC setters, service-l
 
 ## Status
 
-Experimental prototype. Locally, 52 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has **not** been run inside a Home Assistant Supervisor and has not been validated through this collector against all eleven live telemetry values.
+Experimental prototype. Locally, 54 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has been run under a Home Assistant Supervisor (version 0.1.9), but version 0.1.10 has not yet been installed or validated on the live Supervisor or against all eleven live telemetry values.
 
 ## Supported platforms
 
@@ -28,7 +28,7 @@ Experimental prototype. Locally, 52 unit/simulation/mock-broker/image tests have
 ## Requirements
 
 - Home Assistant OS or Supervised with Add-on Supervisor.
-- Intended target: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64. The add-on has **not** yet been validated inside a Supervisor or against all eleven live values; this target is not verified.
+- Observed on this installation: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64; add-on 0.1.9 was running and publishing sensor states. Version 0.1.10 has not yet been installed or validated on the live Supervisor.
 - BRUNNER BHZ 2.0 display reachable from the add-on container on TCP 5434.
 - A Supervisor MQTT provider registered with `mqtt:need` (for example, Mosquitto).
 - The live-tested firmware/library combination. The protocol reference is unofficial reverse engineering; vendor compatibility is not guaranteed.
@@ -80,7 +80,7 @@ After adding the app repository in HA, set `controller_host` to the display IP. 
 - Configuration and source contain no vendor firmware, the full parameter XML, or private credentials. The level-1 protocol key is publicly documented in an unofficial community reference, not a user secret.
 - Reads generate RPC traffic and may lead to CAN/cache reads. Use a conservative interval; review load/behavior before using short intervals.
 - Friendly names omit the repeated BRUNNER prefix. MQTT Discovery sets explicit `default_entity_id` values for all eleven entities (for example `sensor.brunner_bhz_2_0_aussentemperatur_s11`). Home Assistant only uses `default_entity_id` when first registering the stable `unique_id`; it does not rename an already registered entity. Keep `unique_id` unchanged. If deleting old entities in HA, remove their retained MQTT Discovery config messages too; otherwise old entities may be rediscovered. This add-on does not delete or modify retained old discovery topics.
-- Failed polling marks all sensors unavailable after the first failed poll. A crash is reported unavailable via the MQTT Last Will; normal shutdown also publishes offline.
+- **Unavailable handling:** one failed poll is treated as transient: the last good state remains published through `expire_after` and `offline` is announced after two consecutive failed polls. This delays explicit unavailability by one interval. A successful recovery immediately republishes the current values and `online`.
 
 ## Availability and failure behavior
 
@@ -101,10 +101,10 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.9 -t local/brunner-bhz2-sensors:0.1.9 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.10 -t local/brunner-bhz2-sensors:0.1.10 .
 ```
 
-Build the image before running the suite: the image tests use that exact tag. `.dockerignore` keeps tests, caches and temporary options out of the image, and the host tests bind-mount `app/` instead. CI (`.github/workflows/ci.yaml`) runs Ruff, ShellCheck, the image build and this suite.
+Build the image before running the suite: the image tests use that exact tag. `.dockerignore` keeps tests, caches and temporary options out of the image, and the host tests bind-mount `app/` instead. CI (`.github/workflows/ci.yaml`) runs Ruff, ShellCheck, Hadolint, the add-on linter, image build and this suite.
 
 The MQTT mock test uses host networking only for its local test container to connect to a mock broker bound on loopback; this is not enabled for the add-on runtime. Never point offline tests at the real appliance. No live query through the add-on or HA Supervisor validation has been performed.
 
@@ -118,7 +118,7 @@ This project was developed with the assistance of AI coding tools. The maintaine
 
 ## Third-party components and device metadata
 
-The build installs `paho-mqtt` 2.1.0 as a third-party dependency. It is separately licensed under the Eclipse Public License 2.0 or the Eclipse Distribution License 1.0; see the upstream license notices. The dependency is not relicensed under this project's MIT License. The container is also based on the Home Assistant base image and includes its runtime components (including Alpine Linux, Python, S6-overlay and Bashio), each under its own license; consult the upstream image and component notices for their terms.
+The build installs `paho-mqtt` 2.2.0 as a third-party dependency. It is separately licensed under the Eclipse Public License 2.0 or the Eclipse Distribution License 1.0; see the upstream license notices. The dependency is not relicensed under this project's MIT License. The container is also based on the Home Assistant base image and includes its runtime components (including Alpine Linux, Python, S6-overlay and Bashio), each under its own license; consult the upstream image and component notices for their terms.
 
 Sensor parameter addresses, scaling factors and labels are technical interoperability metadata; some were identified from parameter descriptions distributed with BRUNNER firmware. No BRUNNER firmware or original vendor XML files are included or redistributed. This project claims no ownership of third-party data or protocol information and grants no rights in third-party materials.
 

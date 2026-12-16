@@ -116,6 +116,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertIn('controller_host: ""', text)
         self.assertNotIn("host_network: true", text)
         self.assertNotIn("privileged:", text)
+        self.assertNotIn("startup:", text)
         self.assertNotIn("ports:", text)
 
 
