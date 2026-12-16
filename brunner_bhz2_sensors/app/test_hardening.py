@@ -63,11 +63,11 @@ class PumpStateTests(unittest.TestCase):
 
 class ExpiryTests(unittest.TestCase):
     def test_expiry_is_three_intervals_but_at_least_30_seconds(self):
-        self.assertEqual([collector.discovery_expiry(i) for i in (1, 5, 10, 11, 300, 3600)],
-                         [30, 30, 30, 33, 900, 10800])
+        self.assertEqual([collector.discovery_expiry(i) for i in (10, 30, 300, 3600)],
+                         [30, 90, 900, 10800])
 
-    def test_short_interval_discovery_uses_minimum_expiry(self):
-        h = RunHarness(interval=1)
+    def test_minimum_interval_discovery_uses_minimum_expiry(self):
+        h = RunHarness(interval=10)
         client = h.run([False])
         configs = [json.loads(p) for t, p, _, _ in client.messages if t.endswith("/config")]
         self.assertEqual(len(configs), 11)
@@ -78,6 +78,18 @@ class ExpiryTests(unittest.TestCase):
 
 
 class RepositoryHygieneTests(unittest.TestCase):
+    def test_verified_target_claim_is_removed_from_readme(self):
+        readme = (ADDON / "README.md").read_text()
+        self.assertIn("Intended target:", readme)
+        self.assertNotIn("Verified target:", readme)
+        self.assertIn("has **not** yet been validated inside a Supervisor", readme)
+
+    def test_interval_minimum_is_consistent_in_config_docs_and_runtime(self):
+        config = (ADDON / "config.yaml").read_text()
+        self.assertIn("update_interval: int(10,3600)", config)
+        docs = (ADDON / "DOCS.md").read_text()
+        self.assertIn("10–3600", docs)
+
     def test_malformed_duplicate_requirements_file_is_removed(self):
         self.assertFalse((APP / "install-requirements.txt").exists())
         self.assertEqual((ADDON / "requirements.txt").read_text().split(), ["paho-mqtt==2.1.0"])
@@ -95,7 +107,7 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_version_is_consistent_across_config_tests_docs_and_changelog(self):
         version = addon_version()
-        self.assertEqual(version, "0.1.8")
+        self.assertEqual(version, "0.1.9")
         import test_mock_mqtt
         self.assertEqual(test_mock_mqtt.IMAGE, f"local/brunner-bhz2-sensors:{version}")
         readme = (ADDON / "README.md").read_text()
@@ -119,9 +131,10 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_ci_runs_ruff_shellcheck_unittest_and_image_build(self):
         ci = (REPO / ".github/workflows/ci.yaml").read_text()
-        for step in ("ruff check", "shellcheck", "docker build", "python3 -m unittest discover"):
+        for step in ("ruff check", "shellcheck", "hadolint", "action-addon-linter", "docker build", "python3 -m unittest discover"):
             self.assertIn(step, ci)
-        self.assertTrue((REPO / "ruff.toml").exists())
+        self.assertIn("python-version: \"3.14\"", ci)
+        self.assertTrue((REPO / ".github/dependabot.yml").exists())
 
 
 if __name__ == "__main__": unittest.main()

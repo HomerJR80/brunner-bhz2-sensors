@@ -88,9 +88,14 @@ class ProtocolTests(unittest.TestCase):
         with patch.dict(os.environ, {"MQTT_HOST":"broker", "MQTT_PORT":"1884", "MQTT_USERNAME":"u", "MQTT_PASSWORD":"p", "MQTT_SSL":"false"}, clear=True):
             self.assertEqual(collector.mqtt_service(), ("broker", 1884, "u", "p", False))
         with tempfile.NamedTemporaryFile("w+", encoding="utf-8") as f:
-            f.write('{"controller_host":"example","update_interval":1}')
+            f.write('{"controller_host":"example","update_interval":10}')
             f.flush()
-            self.assertEqual(collector.load_options(f.name)["update_interval"], 1)
+            self.assertEqual(collector.load_options(f.name)["update_interval"], 10)
+        with tempfile.NamedTemporaryFile("w+", encoding="utf-8") as f:
+            f.write('{"controller_host":"example","update_interval":9}')
+            f.flush()
+            with self.assertRaises(ValueError):
+                collector.load_options(f.name)
         with tempfile.NamedTemporaryFile("w+", encoding="utf-8") as f:
             f.write('{"controller_host":"example","update_interval":3601}')
             f.flush()

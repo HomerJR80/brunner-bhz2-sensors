@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9
+
+- Raised the minimum polling interval to 10 seconds; the previous 1-second setting opened a fresh TCP connection, logged in and read eleven parameters every second, and had no full-set live load validation.
+- Corrected the README target to "intended"; Supervisor installation/runtime has not been verified.
+- Added hadolint and Home Assistant add-on linting to CI, aligned host test Python with the image, declared Docker build arguments/metadata, and enabled Dependabot.
+
 ## 0.1.8
 
 - Pump outputs: only raw 0/1 map to `Aus`/`Ein`. Any other value is now `Unbekannt` instead of `Ein`.
@@ -10,7 +16,7 @@
 
 ## 0.1.7
 
-- MQTT: non-blocking connect with automatic reconnect. After a reconnect, discovery, last values and availability are republished. Nothing is queued while disconnected.
+- MQTT: non-blocking connect with automatic reconnect. After a reconnect, discovery, last values and availability are republished.
 - Controller polling backs off after failures (5 s up to 300 s).
 - Fatal configuration errors exit with code 78. The S6 `finish` script stops the add-on instead of restart-looping.
 - The MQTT service lookup is retried for about 3 minutes at startup.
@@ -18,7 +24,7 @@
 
 ## 0.1.6
 
-- Allowed a 1-second minimum `update_interval`.
+- Allowed a 1-second minimum `update_interval` (subsequently raised to 10 seconds in 0.1.9).
 
 ## 0.1.5
 

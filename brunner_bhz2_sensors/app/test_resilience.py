@@ -199,13 +199,13 @@ class BackoffTests(unittest.TestCase):
         d = collector.next_poll_delay
         self.assertEqual(d(300, 0), 300)
         self.assertEqual(d(300, 1), 300)
-        self.assertEqual(d(1, 0), 1)
-        self.assertEqual([d(1, n) for n in range(1, 8)], [5, 10, 20, 40, 80, 160, 300])
-        self.assertEqual(d(1, 50), 300)
+        self.assertEqual(d(10, 0), 10)
+        self.assertEqual([d(10, n) for n in range(1, 8)], [10, 10, 20, 40, 80, 160, 300])
+        self.assertEqual(d(10, 50), 300)
         self.assertEqual(d(3600, 3), 3600)
 
     def test_run_backs_off_on_consecutive_controller_failures(self):
-        h = RunHarness(interval=1, fail=lambda n: True)
+        h = RunHarness(interval=10, fail=lambda n: True)
         times = []
         rpc = make_rpc(h.polls, h.fail)
 
@@ -216,19 +216,19 @@ class BackoffTests(unittest.TestCase):
 
         tick = lambda: setattr(h.clock, "now", h.clock.now + 1)
         with patch.object(collector, "RPCClient", TimedRpc):
-            stop = ScriptedStop([tick] * 40)
+            stop = ScriptedStop([tick] * 60)
             with (
-                patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 1}),
+                patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 10}),
                 patch.object(collector, "mqtt_service", return_value=("b", 1883, None, None, False)),
                 patch.object(collector.time, "monotonic", h.clock.monotonic),
                 patch.object(collector, "WAIT_SLICE", 0),
                 patch.object(collector.signal, "signal"),
             ):
                 collector.run(stop_event_factory=lambda: stop, client_factory=h.client.factory)
-        self.assertEqual([b - a for a, b in itertools.pairwise(times)], [5, 10, 20])
+        self.assertEqual([b - a for a, b in itertools.pairwise(times)], [10, 10, 20])
 
-    def test_one_second_interval_is_accepted_at_runtime(self):
-        h = RunHarness(interval=1)
+    def test_ten_second_interval_is_accepted_at_runtime(self):
+        h = RunHarness(interval=10)
         client = h.run([False])
         configs = [json.loads(p) for t, p, _, _ in client.messages if t.endswith("/config")]
         self.assertEqual(len(configs), 11)
@@ -352,13 +352,16 @@ class ReadmeConsistencyTests(unittest.TestCase):
         readme = (ADDON / "README.md").read_text()
         config = (ADDON / "config.yaml").read_text()
         self.assertIn("update_interval: 300", config)
-        self.assertIn("update_interval: int(1,3600)", config)
+        self.assertIn("update_interval: int(10,3600)", config)
         self.assertIn("| `update_interval` | `300` |", readme)
-        self.assertIn("1–3600", readme)
+        self.assertIn("10–3600", readme)
         self.assertNotRegex(readme, r"default (is|of) 1 second|source default is 1")
         self.assertNotRegex(readme, r"schema minimum")
         self.assertNotIn("  options.json\n", readme)
-        self.assertIn("Supervisor/operator restart is then required", readme)
+        self.assertIn("Intended target:", readme)
+        self.assertNotIn("Verified target:", readme)
+        self.assertIn("has **not** yet been validated inside a Supervisor", readme)
+        self.assertIn("1-second test used four getters", readme)
         self.assertIn("developed with the assistance of AI coding tools", readme)
         self.assertIn("repository-root `LICENSE` file", readme)
         license_text = (ADDON.parent / "LICENSE").read_text()

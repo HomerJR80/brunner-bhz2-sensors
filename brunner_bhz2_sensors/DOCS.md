@@ -13,7 +13,7 @@ This add-on reads eleven fixed telemetry values from a BRUNNER BHZ 2.0 display (
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | Display address; required. If it is blank, the add-on stops with a configuration error. |
-| `update_interval` | `300` | Poll interval in seconds (1–3600). Each poll causes network and CAN/cache activity on the controller, so keep the interval conservative. |
+| `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll creates a new TCP connection, performs a read-only login and reads eleven parameters. Keep the interval conservative. |
 
 Sensor values expire in Home Assistant after `expire_after` = max(30 s, 3 × `update_interval`) without a fresh value.
 

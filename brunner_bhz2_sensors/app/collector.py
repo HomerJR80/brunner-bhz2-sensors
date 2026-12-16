@@ -197,8 +197,8 @@ def load_options(path: str = OPTIONS_PATH) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("add-on options must be a JSON object")
     interval = data.get("update_interval", 300)
-    if not isinstance(interval, int) or isinstance(interval, bool) or not 1 <= interval <= 3600:
-        raise ValueError("update_interval must be an integer between 1 and 3600 seconds")
+    if not isinstance(interval, int) or isinstance(interval, bool) or not 10 <= interval <= 3600:
+        raise ValueError("update_interval must be an integer between 10 and 3600 seconds")
     data["update_interval"] = interval
     return data
 
@@ -335,8 +335,8 @@ def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
     if not host:
         raise ConfigError("controller_host is required; set the BHZ 2.0 display address")
     interval = options["update_interval"]
-    if not isinstance(interval, int) or isinstance(interval, bool) or not 1 <= interval <= 3600:
-        raise ConfigError("update_interval must be an integer between 1 and 3600 seconds")
+    if not isinstance(interval, int) or isinstance(interval, bool) or not 10 <= interval <= 3600:
+        raise ConfigError("update_interval must be an integer between 10 and 3600 seconds")
     try:
         mqtt_host, mqtt_port, mqtt_user, mqtt_password, mqtt_ssl = mqtt_service()
     except (RuntimeError, ValueError) as e:

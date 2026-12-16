@@ -19,7 +19,7 @@ The initial build contains no arbitrary parameter tuples, RPC setters, service-l
 
 ## Status
 
-Experimental prototype. Locally, 50 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has **not** been run inside a Home Assistant Supervisor and has not been validated through this collector against all eleven live telemetry values.
+Experimental prototype. Locally, 52 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has **not** been run inside a Home Assistant Supervisor and has not been validated through this collector against all eleven live telemetry values.
 
 ## Supported platforms
 
@@ -28,9 +28,9 @@ Experimental prototype. Locally, 50 unit/simulation/mock-broker/image tests have
 ## Requirements
 
 - Home Assistant OS or Supervised with Add-on Supervisor.
-- Verified target: Home Assistant OS 18.4, Core 2026.12.2, Supervisor 2026.12.2 on amd64.
+- Intended target: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64. The add-on has **not** yet been validated inside a Supervisor or against all eleven live values; this target is not verified.
 - BRUNNER BHZ 2.0 display reachable from the add-on container on TCP 5434.
-- A Supervisor MQTT provider registered with `mqtt:need` (the Mosquitto broker is present on the verified target).
+- A Supervisor MQTT provider registered with `mqtt:need` (for example, Mosquitto).
 - The live-tested firmware/library combination. The protocol reference is unofficial reverse engineering; vendor compatibility is not guaranteed.
 
 ## Configuration
@@ -38,7 +38,7 @@ Experimental prototype. Locally, 50 unit/simulation/mock-broker/image tests have
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | IP or hostname of the BHZ 2.0 display; required. The empty distributable default prevents accidental startup until configured. |
-| `update_interval` | `300` | Poll interval in seconds; allowed range 1–3600. A 1-second interval may cause sustained network/CAN/cache activity; use only after considering the load measured for your own installation. |
+| `update_interval` | `300` | Poll interval in seconds; allowed range 10–3600. One poll creates a fresh TCP connection/login and reads eleven values, so keep the interval conservative. |
 
 The add-on declares `mqtt:need`; a Supervisor MQTT provider is required. Host, port and credentials are retrieved through Supervisor service discovery and are not entered in add-on options.
 MQTT TLS follows the Supervisor-reported `ssl` flag; the add-on does not override it. `ssl: false` is the usual case for the Mosquitto add-on on the same Home Assistant host (internal Supervisor network). With `ssl: true` the broker certificate must be trusted by the container's CA trust store. See `DOCS.md`.
@@ -67,7 +67,7 @@ brunner_bhz2_sensors/
 
 There is no `options.json` in the repository: the Supervisor writes the configured options to `/data/options.json` inside the container at runtime.
 
-After adding the app repository in HA, set `controller_host` to the display IP. The default interval is 300 seconds; shorter values down to 1 second are allowed. The BHZ test measured a 1-second cadence with four getters per poll, not the current eleven-value poll set, and it does not prove that sustained 1-second polling is harmless. Set the interval deliberately after reviewing load/behavior. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new defaults.
+After adding the app repository in HA, set `controller_host` to the display IP. The default interval is 300 seconds; the minimum is 10 seconds. This is a protective configuration limit, not a guarantee that every permitted interval is harmless; the available 1-second test used four getters per poll, not the current eleven-value poll set. Review load/behavior before choosing a short interval. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new defaults.
 
 ## Security / data flow
 
@@ -101,7 +101,7 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.8 -t local/brunner-bhz2-sensors:0.1.8 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.9 -t local/brunner-bhz2-sensors:0.1.9 .
 ```
 
 Build the image before running the suite: the image tests use that exact tag. `.dockerignore` keeps tests, caches and temporary options out of the image, and the host tests bind-mount `app/` instead. CI (`.github/workflows/ci.yaml`) runs Ruff, ShellCheck, the image build and this suite.
