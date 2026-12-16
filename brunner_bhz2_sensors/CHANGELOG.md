@@ -1,0 +1,37 @@
+# Changelog
+
+## 0.1.8
+
+- Pump outputs: only raw 0/1 map to `Aus`/`Ein`. Any other value is now `Unbekannt` instead of `Ein`.
+- `expire_after` is now max(30 s, 3 × `update_interval`), so short intervals no longer expire between polls.
+- The production image no longer contains test files, Python caches or temporary test options (`.dockerignore`).
+- Removed the obsolete `build.yaml` and a malformed duplicate `app/install-requirements.txt`.
+- Added `DOCS.md` (including MQTT/TLS notes), CI (Ruff, ShellCheck, unit tests, image build and mock-broker test) and `ruff.toml`.
+
+## 0.1.7
+
+- MQTT: non-blocking connect with automatic reconnect. After a reconnect, discovery, last values and availability are republished. Nothing is queued while disconnected.
+- Controller polling backs off after failures (5 s up to 300 s).
+- Fatal configuration errors exit with code 78. The S6 `finish` script stops the add-on instead of restart-looping.
+- The MQTT service lookup is retried for about 3 minutes at startup.
+- Added MIT license, AI-assistance notice, and third-party, data, trademark and safety notes.
+
+## 0.1.6
+
+- Allowed a 1-second minimum `update_interval`.
+
+## 0.1.5
+
+- Version bump for the DHW sensors.
+
+## 0.1.4
+
+- Added DHW circulation telemetry: pumps A07/A03, circulation return S10, circulation setpoint and volume flow T2.
+
+## 0.1.3
+
+- Added confirmed BHZ 2.0 sensors and explicit `default_entity_id` values.
+
+## 0.1.0
+
+- First experimental release: read-only GECAN RPC collector with MQTT Discovery.

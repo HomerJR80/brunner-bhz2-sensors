@@ -1,4 +1,3 @@
-import json
 import os
 import sys
 import tempfile
@@ -77,7 +76,7 @@ class ProtocolTests(unittest.TestCase):
         pump = next(s for s in collector.SENSORS if s.key == "dhw_circulation_pump_a07")
         pump_config = collector.discovery_config(pump, "dev", "dev/status", 900)
         self.assertEqual(pump_config["device_class"], "enum")
-        self.assertEqual(pump_config["options"], ["Aus", "Ein"])
+        self.assertEqual(pump_config["options"], ["Aus", "Ein", "Unbekannt"])
         self.assertNotIn("state_class", pump_config)
         self.assertNotIn("unit_of_measurement", pump_config)
         flow = next(s for s in collector.SENSORS if s.key == "dhw_flow_t2")

@@ -1,18 +1,40 @@
 #!/command/with-contenv bashio
+# shellcheck shell=bash
 set -Eeuo pipefail
 
 bashio::log.info "Starting BRUNNER BHZ2 read-only collector"
 
-# bashio::services.available is the Bashio API for provider discovery.
-if ! bashio::services.available mqtt; then
-  bashio::log.fatal "No MQTT service provider registered. Configure a Mosquitto add-on."
-  exit 1
+# The Supervisor API can be briefly unavailable right after boot. Retry the MQTT
+# service lookup with increasing delays (about 3 minutes in total), then give up
+# with EX_CONFIG (78) so the finish script stops the add-on instead of letting
+# S6 restart it in a tight loop. Override only for local tests.
+SERVICE_RETRY_DELAYS="${SERVICE_RETRY_DELAYS:-5 10 20 40 60 60}"
+if [[ ! "${SERVICE_RETRY_DELAYS}" =~ ^[0-9]+(\ [0-9]+)*$ ]]; then
+  bashio::log.fatal "SERVICE_RETRY_DELAYS must be a space-separated list of positive integer seconds"
+  exit 78
 fi
-export MQTT_HOST="$(bashio::services mqtt host)"
-export MQTT_PORT="$(bashio::services mqtt port)"
-export MQTT_USERNAME="$(bashio::services mqtt username)"
-export MQTT_PASSWORD="$(bashio::services mqtt password)"
-MQTT_SSL="$(bashio::services mqtt ssl)"
-export MQTT_SSL
+
+lookup_mqtt_service() {
+  bashio::services.available mqtt || return 1
+  MQTT_HOST="$(bashio::services mqtt host)" || return 1
+  MQTT_PORT="$(bashio::services mqtt port)" || return 1
+  MQTT_USERNAME="$(bashio::services mqtt username)" || return 1
+  MQTT_PASSWORD="$(bashio::services mqtt password)" || return 1
+  MQTT_SSL="$(bashio::services mqtt ssl)" || return 1
+  [[ -n "${MQTT_HOST}" ]]
+}
+
+attempt=1
+until lookup_mqtt_service; do
+  delay="$(cut -s -d' ' -f"${attempt}" <<<"${SERVICE_RETRY_DELAYS}")"
+  if [[ -z "${delay}" ]]; then
+    bashio::log.fatal "No MQTT service provider available from the Supervisor. Install/start the Mosquitto broker add-on, then start this add-on again."
+    exit 78
+  fi
+  bashio::log.warning "MQTT service not available yet (attempt ${attempt}); retrying in ${delay}s"
+  sleep "${delay}"
+  attempt=$((attempt + 1))
+done
+export MQTT_HOST MQTT_PORT MQTT_USERNAME MQTT_PASSWORD MQTT_SSL
 
 exec python3 -u /app/collector.py

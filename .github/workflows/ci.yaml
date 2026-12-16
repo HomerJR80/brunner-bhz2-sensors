@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Ruff
+        run: |
+          python3 -m pip install ruff==0.17.7
+          ruff check .
+      - name: ShellCheck
+        run: shellcheck -x brunner_bhz2_sensors/rootfs/etc/services.d/brunner-sensors/run brunner_bhz2_sensors/rootfs/etc/services.d/brunner-sensors/finish
+
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: brunner_bhz2_sensors
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build add-on image (amd64)
+        run: |
+          VERSION="$(sed -n 's/^version: "\(.*\)"$/\1/p' config.yaml)"
+          docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION="${VERSION}" -t "local/brunner-bhz2-sensors:${VERSION}" .
+      - name: Unit, simulation and image/mock-broker tests
+        # The mock-broker tests run the image built above and bind-mount app/ for the test harness.
+        run: python3 -m unittest discover -s app -p 'test_*.py' -v

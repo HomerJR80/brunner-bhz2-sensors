@@ -1,0 +1,30 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# S6 calls this after every collector exit: $1 = exit code (256 if killed by a
+# signal), $2 = signal number. Transient controller/MQTT outages are retried with
+# backoff inside the collector and never end the process, so any other exit is
+# either a fatal configuration error (78) or a crash. Restarting would loop
+# without fixing it, so stop the add-on and hand the exit code to the Supervisor.
+exit_code="${1}"
+signal="${2:-0}"
+
+if [[ "${exit_code}" -eq 256 ]]; then
+  # S6 uses 256 when it kills a service while stopping it. A requested container
+  # shutdown must halt cleanly; SIGKILL as well as SIGTERM may be shutdown-driven.
+  if [[ "${signal}" -eq 15 || "${signal}" -eq 9 ]]; then
+    exec /run/s6/basedir/bin/halt
+  fi
+  exit_code=$((128 + signal))
+fi
+
+if [[ "${exit_code}" -eq 0 ]]; then
+  exit 0
+fi
+
+if [[ "${exit_code}" -eq 78 ]]; then
+  bashio::log.fatal "Fatal configuration error (exit 78); stopping the add-on instead of restarting. Fix the configuration and start it again."
+else
+  bashio::log.fatal "Collector exited unexpectedly (exit ${exit_code}); stopping the add-on instead of restarting."
+fi
+echo "${exit_code}" > /run/s6-linux-init-container-results/exitcode
+exec /run/s6/basedir/bin/halt

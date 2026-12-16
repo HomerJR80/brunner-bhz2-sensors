@@ -8,5 +8,5 @@ WORKDIR /app
 COPY app/ /app/
 COPY rootfs/ /
 
-RUN chmod 0755 /etc/services.d/brunner-sensors/run \
+RUN chmod 0755 /etc/services.d/brunner-sensors/run /etc/services.d/brunner-sensors/finish \
     && python3 -m compileall -q /app

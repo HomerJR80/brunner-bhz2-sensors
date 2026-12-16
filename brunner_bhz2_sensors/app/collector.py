@@ -4,6 +4,7 @@ import os
 import signal
 import socket
 import struct
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -15,6 +16,27 @@ RPC_VERSION = 0x00
 RPC_LOGIN = 0x05
 RPC_GET_PARAMETER = 0x3B
 READ_ONLY_SECRET = "66hFy68V_read_L2KjkB3y"  # Publicly documented GECAN level-1 key.
+
+OPTIONS_PATH = os.environ.get("BRUNNER_OPTIONS_PATH", "/data/options.json")
+DEVICE_ID = "brunner_bhz2"
+AVAILABILITY_TOPIC = f"{DEVICE_ID}/status"
+PUMP_KEYS = {"dhw_circulation_pump_a07", "dhw_loading_pump_a03"}
+# Pump outputs: only raw low16 0/1 are confirmed. Anything else is reported as
+# unknown instead of being guessed as "on".
+PUMP_STATES = {0: "Aus", 1: "Ein"}
+PUMP_UNKNOWN = "Unbekannt"
+PUMP_OPTIONS = [*PUMP_STATES.values(), PUMP_UNKNOWN]
+MIN_EXPIRY = 30  # Seconds; keeps HA from expiring values between short polls.
+
+# Exit codes understood by rootfs/etc/services.d/brunner-sensors/finish.
+EXIT_CONFIG = 78  # EX_CONFIG: fatal configuration error; never restart.
+
+# Controller poll backoff after consecutive failures: 5 s, 10 s, 20 s ... capped
+# at 300 s, but never faster than the configured interval.
+POLL_BACKOFF_BASE = 5
+POLL_BACKOFF_MAX = 300
+MQTT_RECONNECT_MAX_DELAY = 120
+WAIT_SLICE = 1.0  # Main loop wake-up granularity for reconnect resync and stop.
 
 
 @dataclass(frozen=True)
@@ -164,7 +186,11 @@ class RPCClient:
         return raw, numeric / sensor.divisor
 
 
-def load_options(path: str = "/data/options.json") -> dict[str, Any]:
+class ConfigError(ValueError):
+    """Fatal configuration problem; restarting cannot fix it."""
+
+
+def load_options(path: str = OPTIONS_PATH) -> dict[str, Any]:
     # Supervisor writes add-on options as JSON; use standard library only.
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
@@ -184,16 +210,37 @@ def mqtt_service() -> tuple[str, int, str | None, str | None, bool]:
     return host, int(os.environ.get("MQTT_PORT", "1883")), os.environ.get("MQTT_USERNAME"), os.environ.get("MQTT_PASSWORD"), os.environ.get("MQTT_SSL", "false").lower() == "true"
 
 
-def mqtt_client(host: str, port: int, username: str | None, password: str | None, ssl: bool = False):
+def next_poll_delay(interval: int, failures: int) -> float:
+    """Seconds until the next controller poll; backs off on consecutive failures."""
+    if failures <= 0:
+        return interval
+    backoff = min(POLL_BACKOFF_BASE * 2 ** min(failures - 1, 16), POLL_BACKOFF_MAX)
+    return max(interval, backoff)
+
+
+def mqtt_client(host: str, port: int, username: str | None, password: str | None, ssl: bool = False,
+                on_connect=None):
+    """Start a paho client in the background; never blocks or raises on broker outages.
+
+    The initial connect and all reconnects are retried by paho's network thread with
+    exponential backoff (1 s .. MQTT_RECONNECT_MAX_DELAY). `on_connect()` is invoked
+    from that thread after every accepted CONNACK and must not publish itself.
+    """
     try:
         import paho.mqtt.client as mqtt
     except ImportError as e:
         raise RuntimeError("paho-mqtt runtime dependency is missing") from e
 
-    def on_connect(client, userdata, flags, reason_code, properties):
+    def handle_connect(client, userdata, flags, reason_code, properties):
         if reason_code == 0:
-            client._online_needed.set()
-            client.publish("brunner_bhz2/status", payload="offline", qos=1, retain=True)
+            LOG.info("Connected to MQTT broker %s:%s", host, port)
+            if on_connect is not None:
+                on_connect()
+        else:
+            LOG.error("MQTT broker refused connection: %s", reason_code)
+
+    def handle_disconnect(client, userdata, flags, reason_code, properties):
+        LOG.warning("Disconnected from MQTT broker (%s); paho will reconnect", reason_code)
 
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
@@ -201,23 +248,38 @@ def mqtt_client(host: str, port: int, username: str | None, password: str | None
         protocol=mqtt.MQTTv311,
         clean_session=True,
     )
-    client._online_needed = threading.Event()
-    client.on_connect = on_connect
+    client.on_connect = handle_connect
+    client.on_disconnect = handle_disconnect
     if username:
         client.username_pw_set(username, password)
     if ssl:
         client.tls_set()
-    client.will_set("brunner_bhz2/status", payload="offline", qos=1, retain=True)
-    client.connect(host, port, keepalive=30)
+    client.will_set(AVAILABILITY_TOPIC, payload="offline", qos=1, retain=True)
+    client.reconnect_delay_set(min_delay=1, max_delay=MQTT_RECONNECT_MAX_DELAY)
+    client.connect_async(host, port, keepalive=30)
     client.loop_start()
     return client
 
 
 def publish(client: Any, topic: str, payload: bytes, retain: bool = True) -> None:
+    # Never hand messages to paho while disconnected: it would queue them and replay
+    # stale values/availability after the reconnect, possibly after a newer "online".
+    is_connected = getattr(client, "is_connected", None)
+    if is_connected is not None and not is_connected():
+        raise ConnectionError(f"MQTT not connected; not publishing {topic}")
     info = client.publish(topic, payload, qos=1, retain=retain)
     info.wait_for_publish(timeout=5)
     if not info.is_published():
         raise TimeoutError(f"MQTT publish timeout for {topic}")
+
+
+def discovery_expiry(interval: int) -> int:
+    """HA `expire_after`: three poll intervals, but never below MIN_EXPIRY seconds."""
+    return max(MIN_EXPIRY, interval * 3)
+
+
+def pump_state(raw: int) -> str:
+    return PUMP_STATES.get(raw & 0xFFFF, PUMP_UNKNOWN)
 
 
 def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, expiry: int = 180) -> dict[str, Any]:
@@ -234,72 +296,123 @@ def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, ex
         "expire_after": expiry,
         **({"unit_of_measurement": sensor.unit} if sensor.unit else {}),
         "suggested_display_precision": sensor.suggested_display_precision,
-        **({"options": ["Aus", "Ein"]} if sensor.device_class == "enum" else {}),
+        **({"options": PUMP_OPTIONS} if sensor.device_class == "enum" else {}),
         "device": {"identifiers": [device_id], "name": "BRUNNER BHZ 2.0", "manufacturer": "BRUNNER", "model": "BHZ 2.0"},
     }
 
 
+def poll_controller(host: str) -> tuple[str, list[tuple[Sensor, bytes]]]:
+    values: list[tuple[Sensor, bytes]] = []
+    with RPCClient(host) as rpc:
+        version = rpc.login_read_only()
+        for sensor in SENSORS:
+            raw, value = rpc.read_parameter(sensor.address)
+            if sensor.key in PUMP_KEYS:
+                payload = pump_state(raw).encode()
+            else:
+                payload = f"{value:.1f}".encode()
+            values.append((sensor, payload))
+    return version, values
+
+
 def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
+    """Collector main loop.
+
+    Availability rules (all MQTT publishing happens on this thread, in order):
+    - After every (re)connect: republish discovery; if the last poll succeeded,
+      republish its values and then "online", otherwise "offline". This overrides
+      the broker's retained Last Will without waiting for the next poll.
+    - After every successful poll: publish values, then "online".
+    - After the first failed poll: publish "offline"; retry with backoff.
+    Raises ConfigError for fatal configuration problems before touching MQTT.
+    """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    options = load_options()
+    try:
+        options = load_options(OPTIONS_PATH)
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"invalid add-on options: {e}") from e
     host = str(options.get("controller_host", "")).strip()
     if not host:
-        raise ValueError("controller_host is required; set the BHZ 2.0 display address")
-    interval = int(options["update_interval"])
-    if not 60 <= interval <= 3600:
-        raise ValueError("update_interval must be between 60 and 3600 seconds")
-    mqtt_host, mqtt_port, mqtt_user, mqtt_password, mqtt_ssl = mqtt_service()
-    client = client_factory(mqtt_host, mqtt_port, mqtt_user, mqtt_password, mqtt_ssl)
-    device_id = "brunner_bhz2"
-    availability_topic = "brunner_bhz2/status"
-    status_topic = f"{device_id}/status"
+        raise ConfigError("controller_host is required; set the BHZ 2.0 display address")
+    interval = options["update_interval"]
+    if not isinstance(interval, int) or isinstance(interval, bool) or not 1 <= interval <= 3600:
+        raise ConfigError("update_interval must be an integer between 1 and 3600 seconds")
+    try:
+        mqtt_host, mqtt_port, mqtt_user, mqtt_password, mqtt_ssl = mqtt_service()
+    except (RuntimeError, ValueError) as e:
+        raise ConfigError(f"invalid MQTT service settings: {e}") from e
+
     stop = (stop_event_factory or threading.Event)()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    availability = "offline"
-    last_success = 0.0
-    for sensor in SENSORS:
-        config = discovery_config(sensor, device_id, availability_topic, interval * 3)
-        publish(client, f"homeassistant/sensor/{device_id}/{sensor.key}/config", json.dumps(config).encode())
-    LOG.info("MQTT Discovery configured for %d fixed sensors", len(SENSORS))
+    resync = threading.Event()
+    resync.set()  # Publish discovery as soon as a connection exists.
+    client = client_factory(mqtt_host, mqtt_port, mqtt_user, mqtt_password, mqtt_ssl, resync.set)
 
+    healthy = False
+    latest: list[tuple[Sensor, bytes]] = []
+    failures = 0
+
+    def publish_availability() -> None:
+        if healthy:
+            for sensor, payload in latest:
+                publish(client, f"{DEVICE_ID}/{sensor.key}/state", payload)
+            publish(client, AVAILABILITY_TOPIC, b"online")
+        else:
+            publish(client, AVAILABILITY_TOPIC, b"offline")
+
+    def sync_after_connect() -> None:
+        is_connected = getattr(client, "is_connected", None)
+        if is_connected is not None and not is_connected():
+            return  # on_connect will set resync again.
+        for sensor in SENSORS:
+            config = discovery_config(sensor, DEVICE_ID, AVAILABILITY_TOPIC, discovery_expiry(interval))
+            publish(client, f"homeassistant/sensor/{DEVICE_ID}/{sensor.key}/config", json.dumps(config).encode())
+        publish_availability()
+        LOG.info("MQTT Discovery and availability (%s) synchronised for %d fixed sensors",
+                 "online" if healthy else "offline", len(SENSORS))
+
+    next_poll = time.monotonic()
     while not stop.is_set():
+        if resync.is_set():
+            resync.clear()
+            try:
+                sync_after_connect()
+            except Exception as e:
+                LOG.warning("MQTT resync failed, retrying after reconnect: %s", e)
+                resync.set()
+
         cycle_start = time.monotonic()
-        try:
-            values: list[tuple[Sensor, int, float]] = []
-            with RPCClient(host) as rpc:
-                version = rpc.login_read_only()
-                for sensor in SENSORS:
-                    raw, value = rpc.read_parameter(sensor.address)
-                    if sensor.key in {"dhw_circulation_pump_a07", "dhw_loading_pump_a03"}:
-                        value = "Ein" if value >= 0.5 else "Aus"
-                    values.append((sensor, raw, value))
-            for sensor, raw, value in values:
-                topic = f"brunner_bhz2/{sensor.key}/state"
-                payload = value.encode() if isinstance(value, str) else f"{value:.1f}".encode()
-                publish(client, topic, payload)
-            needs_online = getattr(client, "_online_needed", None)
-            if availability != "online" or (needs_online is not None and needs_online.is_set()):
-                publish(client, availability_topic, b"online")
-                availability = "online"
-                if needs_online is not None:
-                    needs_online.clear()
-            last_success = time.monotonic()
-            LOG.info("Read and published %d allowlisted values from %s", len(values), version)
-        except Exception as e:
-            LOG.error("Read cycle failed: %s", e)
-            # Any failed poll invalidates freshness; reconnect must complete a full cycle.
-            if availability == "online":
+        if cycle_start >= next_poll:
+            try:
+                version, values = poll_controller(host)
+            except Exception as e:
+                failures += 1
+                was_healthy, healthy, latest = healthy, False, []
+                LOG.error("Read cycle failed (%d consecutive): %s", failures, e)
+                if was_healthy or failures == 1:
+                    try:
+                        publish(client, AVAILABILITY_TOPIC, b"offline")
+                    except Exception as mqtt_error:
+                        LOG.warning("Could not publish unavailable status: %s", mqtt_error)
+                        resync.set()
+            else:
+                failures, healthy, latest = 0, True, values
                 try:
-                    publish(client, availability_topic, b"offline")
-                    availability = "offline"
+                    publish_availability()
+                    LOG.info("Read and published %d allowlisted values from %s", len(values), version)
                 except Exception as mqtt_error:
-                    LOG.error("Could not publish unavailable status: %s", mqtt_error)
-        delay = max(0.0, interval - (time.monotonic() - cycle_start))
-        stop.wait(delay)
+                    LOG.warning("Read %d values but MQTT publish failed; will resend on reconnect: %s",
+                                len(values), mqtt_error)
+                    resync.set()
+            delay = next_poll_delay(interval, failures)
+            if failures:
+                LOG.info("Next controller poll in %.0f s", delay)
+            next_poll = cycle_start + delay
+        stop.wait(max(0.0, min(WAIT_SLICE, next_poll - time.monotonic())))
 
     try:
-        publish(client, status_topic, b"offline")
+        publish(client, AVAILABILITY_TOPIC, b"offline")
     except Exception:
         pass
     client.disconnect()
@@ -307,5 +420,18 @@ def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
     LOG.info("Collector stopped cleanly")
 
 
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        run()
+    except ConfigError as e:
+        LOG.critical("Fatal configuration error, not restarting: %s", e)
+        return EXIT_CONFIG
+    except Exception:
+        LOG.exception("Collector crashed")
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    run()
+    sys.exit(main())

@@ -1,0 +1,9 @@
+# Production image: runtime code only. Host integration tests bind-mount app/
+# into a container instead (see app/test_mock_mqtt.py).
+app/test_*.py
+**/__pycache__
+**/*.py[cod]
+app/*-options.json
+options*.yaml
+*.log
+.ruff_cache

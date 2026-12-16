@@ -1,7 +1,5 @@
-import json
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -21,7 +19,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(collector.mqtt_service(), ("broker", 8883, "u", "p", True))
 
     def test_mqtt_client_sets_tls_when_service_requests_it(self):
-        client = type("Client", (), {"username_pw_set":lambda *a:None,"will_set":lambda *a,**k:None,"tls_set":lambda self:setattr(self,"tls",True),"connect":lambda *a,**k:None,"loop_start":lambda self:None})()
+        client = type("Client", (), {"username_pw_set":lambda *a:None,"will_set":lambda *a,**k:None,"tls_set":lambda self:setattr(self,"tls",True),"reconnect_delay_set":lambda *a,**k:None,"connect_async":lambda *a,**k:None,"loop_start":lambda self:None})()
         class Mqtt:
             MQTTv311=4
             CallbackAPIVersion=type("Versions",(),{"VERSION2":2})

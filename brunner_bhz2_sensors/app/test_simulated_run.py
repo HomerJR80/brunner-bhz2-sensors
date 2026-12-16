@@ -18,7 +18,6 @@ class Mqtt:
         self.messages = []
         self.disconnected = False
         self.will = None
-        self._online_needed = collector.threading.Event()
     def publish(self, topic, payload, qos, retain):
         self.messages.append((topic, payload, qos, retain))
         return Message()
@@ -78,9 +77,13 @@ class SimulatedRunTests(unittest.TestCase):
 
     def test_reconnect_after_retained_offline_restores_online_after_read(self):
         mqtt = Mqtt()
-        mqtt.messages.append(("brunner_bhz2/status", b"offline", 1, True))
-        mqtt._online_needed.set()
         StopAfterCycle.checks = 0
+
+        def factory(*args):
+            # Retained LWT from an earlier session is on the broker, then (re)connect fires.
+            mqtt.messages.append(("brunner_bhz2/status", b"offline", 1, True))
+            args[-1]()
+            return mqtt
         with (
             patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300}),
             patch.object(collector, "mqtt_service", return_value=("mock-broker", 1883, None, None, False)),
@@ -88,9 +91,10 @@ class SimulatedRunTests(unittest.TestCase):
             patch.object(collector, "RPCClient", Rpc),
             patch.object(collector.signal, "signal"),
         ):
-            collector.run(stop_event_factory=StopAfterCycle, client_factory=lambda *args: mqtt)
-        self.assertIn(("brunner_bhz2/status", b"online", 1, True), mqtt.messages)
-        self.assertFalse(mqtt._online_needed.is_set())
+            collector.run(stop_event_factory=StopAfterCycle, client_factory=factory)
+        statuses = [p for t, p, _, _ in mqtt.messages if t == "brunner_bhz2/status"]
+        self.assertEqual(statuses[0], b"offline")
+        self.assertEqual(statuses[-2:], [b"online", b"offline"])  # online after read, offline on shutdown
 
 
 if __name__ == "__main__": unittest.main()

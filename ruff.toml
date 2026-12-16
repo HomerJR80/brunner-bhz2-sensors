@@ -1,0 +1,12 @@
+target-version = "py313"
+line-length = 140
+
+[lint]
+# Correctness-focused set: pyflakes, pycodestyle errors, bugbear, import order.
+select = ["E4", "E7", "E9", "F", "B", "I"]
+# Compact one-line test doubles are an intentional style in the test modules.
+ignore = ["E701", "E702", "E731"]
+
+[lint.per-file-ignores]
+# Tests put app/ on sys.path before importing the collector module.
+"brunner_bhz2_sensors/app/test_*.py" = ["E402"]

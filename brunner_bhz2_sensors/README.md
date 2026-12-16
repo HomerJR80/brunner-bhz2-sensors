@@ -19,7 +19,7 @@ The initial build contains no arbitrary parameter tuples, RPC setters, service-l
 
 ## Status
 
-Experimental prototype. Locally, 17 unit/simulation/mock-broker tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker. It has **not** been run inside a Home Assistant Supervisor and has not been validated through this collector against all eleven live telemetry values.
+Experimental prototype. Locally, 50 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has **not** been run inside a Home Assistant Supervisor and has not been validated through this collector against all eleven live telemetry values.
 
 ## Supported platforms
 
@@ -38,10 +38,12 @@ Experimental prototype. Locally, 17 unit/simulation/mock-broker tests have passe
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | IP or hostname of the BHZ 2.0 display; required. The empty distributable default prevents accidental startup until configured. |
-| `update_interval` | `300` seconds (default) | Poll interval; allowed range 1–3600 seconds. A 1-second interval may cause sustained network/CAN/cache activity; use only after considering the load measured for your own installation. |
+| `update_interval` | `300` | Poll interval in seconds; allowed range 1–3600. A 1-second interval may cause sustained network/CAN/cache activity; use only after considering the load measured for your own installation. |
 
 The add-on declares `mqtt:need`; a Supervisor MQTT provider is required. Host, port and credentials are retrieved through Supervisor service discovery and are not entered in add-on options.
-- MQTT TLS uses the Supervisor-reported `ssl` flag; certificate verification uses the container trust store.
+MQTT TLS follows the Supervisor-reported `ssl` flag; the add-on does not override it. `ssl: false` is the usual case for the Mosquitto add-on on the same Home Assistant host (internal Supervisor network). With `ssl: true` the broker certificate must be trusted by the container's CA trust store. See `DOCS.md`.
+
+Sensor values expire in Home Assistant after `expire_after` = max(30 s, 3 × `update_interval`) without a fresh value.
 
 ## Install from this repository
 
@@ -52,28 +54,41 @@ repository.yaml
 brunner_bhz2_sensors/
   config.yaml
   Dockerfile
+  .dockerignore
   README.md
-  options.json
-  build.yaml
+  DOCS.md
+  CHANGELOG.md
+  requirements.txt
   app/collector.py
-  app/test_collector.py
+  app/test_*.py
   rootfs/etc/services.d/brunner-sensors/run
+  rootfs/etc/services.d/brunner-sensors/finish
 ```
 
-After adding the app repository in HA, set `controller_host` to the display IP. The source default is 1 second, but the previous configured 300 seconds may be safer as a starting value: the BHZ test measured a 1-second cadence with four getters per poll, not the current eleven-value poll set, and it does not prove that sustained 1-second polling is harmless. Set the interval deliberately after reviewing load/behavior. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new defaults.
+There is no `options.json` in the repository: the Supervisor writes the configured options to `/data/options.json` inside the container at runtime.
+
+After adding the app repository in HA, set `controller_host` to the display IP. The default interval is 300 seconds; shorter values down to 1 second are allowed. The BHZ test measured a 1-second cadence with four getters per poll, not the current eleven-value poll set, and it does not prove that sustained 1-second polling is harmless. Set the interval deliberately after reviewing load/behavior. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new defaults.
 
 ## Security / data flow
 
 - App requests only version (`0x00`), level-1 read login (`0x05`), and fixed getter (`0x3B`) operations.
-- App aborts with a clear error if `controller_host` is blank or whitespace, if the granted security level is not exactly 1, or if the GECAN API version is unexpected.
+- App stops with a fatal configuration error if `controller_host` is blank or whitespace. If the granted security level is not exactly 1 or the GECAN API version is unexpected, it logs an error, reads no parameters in that poll, marks the sensors unavailable and retries with backoff.
 - The fixed allowlist contains the six original confirmed temperatures plus the five confirmed/read-only warm-water and circulation values listed above. The disconnected DHW temperature probe S09 is intentionally excluded.
-- Pump outputs are published as enum sensors (`Aus`/`Ein`), not control switches. Polling only calls the generic getter; no setter or output command is used.
+- Pump outputs are published as enum sensors, not control switches: raw low 16 bits 0 = `Aus`, 1 = `Ein`, any other value = `Unbekannt` (never guessed as on). Polling only calls the generic getter; no setter or output command is used.
 - The warm-water volume-flow T2 value follows the export's factor 10 (`raw / 10` L/min). It is an impulse/flow signal and may be zero when there is no draw.
 - No privileged mode, host networking, host devices, custom Linux capabilities, ports, SSH/Telnet, or HA Core/Supervisor admin API access is requested. Network access is limited by implementation to the configured controller TCP/5434 and Supervisor-discovered MQTT broker.
 - Configuration and source contain no vendor firmware, the full parameter XML, or private credentials. The level-1 protocol key is publicly documented in an unofficial community reference, not a user secret.
-- Reads generate RPC traffic and may lead to CAN/cache reads. Use a conservative interval and do not reduce below the schema minimum without reviewing load/behavior.
+- Reads generate RPC traffic and may lead to CAN/cache reads. Use a conservative interval; review load/behavior before using short intervals.
 - Friendly names omit the repeated BRUNNER prefix. MQTT Discovery sets explicit `default_entity_id` values for all eleven entities (for example `sensor.brunner_bhz_2_0_aussentemperatur_s11`). Home Assistant only uses `default_entity_id` when first registering the stable `unique_id`; it does not rename an already registered entity. Keep `unique_id` unchanged. If deleting old entities in HA, remove their retained MQTT Discovery config messages too; otherwise old entities may be rediscovered. This add-on does not delete or modify retained old discovery topics.
 - Failed polling marks all sensors unavailable after the first failed poll. A crash is reported unavailable via the MQTT Last Will; normal shutdown also publishes offline.
+
+## Availability and failure behavior
+
+- **MQTT reconnect:** after every (re)connect to the broker, the collector republishes the discovery configs and then the retained availability. If the last controller poll succeeded, it republishes those values and then `online`, overriding the broker's retained Last Will `offline` without waiting for the next poll; otherwise it publishes `offline`. New publishes are not queued by the collector while disconnected. Paho may still retry an in-flight QoS 1 message if the connection fails before its acknowledgement; the reconnect resync republishes the current discovery/state and availability afterward.
+- **Broker unreachable:** the initial connect and later reconnects are retried in the background (1 s doubling up to 120 s). The process does not exit.
+- **Controller unreachable or protocol error:** the next poll is delayed 5 s, 10 s, 20 s … up to 300 s after consecutive failures, but never shorter than `update_interval`. The first successful poll restores the configured interval and `online`.
+- **Fatal configuration** (blank `controller_host`, invalid `update_interval`, unreadable options, missing MQTT service): the collector exits with code 78. The S6 `finish` script then stops the add-on instead of restarting it; fix the configuration and start the add-on again. If the Supervisor's MQTT service is not yet available at startup, the run script retries for about three minutes (5, 10, 20, 40, 60, 60 s) before giving up the same way.
+- **Unexpected crash** (any other non-zero exit): the add-on is likewise stopped rather than restarted in a loop; the reason is in the add-on log. Supervisor/operator restart is then required.
 
 ## Development checks
 
@@ -86,11 +101,27 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.6 -t local/brunner-bhz2-sensors:0.1.6 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.8 -t local/brunner-bhz2-sensors:0.1.8 .
 ```
+
+Build the image before running the suite: the image tests use that exact tag. `.dockerignore` keeps tests, caches and temporary options out of the image, and the host tests bind-mount `app/` instead. CI (`.github/workflows/ci.yaml`) runs Ruff, ShellCheck, the image build and this suite.
 
 The MQTT mock test uses host networking only for its local test container to connect to a mock broker bound on loopback; this is not enabled for the add-on runtime. Never point offline tests at the real appliance. No live query through the add-on or HA Supervisor validation has been performed.
 
-## License / attribution
+## License
 
-No license has been selected for the newly written collector yet. The GECAN wire protocol and read-only access method are based on public, unofficial reverse-engineering notes. Before public release, select a license for our code and ensure all included material is independently authored and distributable.
+The original source code authored for this project is licensed under the MIT License; see the repository-root `LICENSE` file. The license covers only those original contributions and does not grant rights to third-party materials, data, names or trademarks.
+
+## Development note
+
+This project was developed with the assistance of AI coding tools. The maintainer defines requirements and is responsible for reviewing, testing and maintaining the project.
+
+## Third-party components and device metadata
+
+The build installs `paho-mqtt` 2.1.0 as a third-party dependency. It is separately licensed under the Eclipse Public License 2.0 or the Eclipse Distribution License 1.0; see the upstream license notices. The dependency is not relicensed under this project's MIT License. The container is also based on the Home Assistant base image and includes its runtime components (including Alpine Linux, Python, S6-overlay and Bashio), each under its own license; consult the upstream image and component notices for their terms.
+
+Sensor parameter addresses, scaling factors and labels are technical interoperability metadata; some were identified from parameter descriptions distributed with BRUNNER firmware. No BRUNNER firmware or original vendor XML files are included or redistributed. This project claims no ownership of third-party data or protocol information and grants no rights in third-party materials.
+
+This is an independent, unofficial interoperability project. It is not affiliated with, endorsed or supported by BRUNNER GmbH, Home Assistant or Nabu Casa. Product and project names are used only to describe compatibility.
+
+The add-on sends read requests but no write or control commands. Read-only access may still cause network, CAN-bus or cache activity. This experimental software is not a safety device and must not be relied on for combustion control, overheating protection, carbon-monoxide detection, fire safety or other safety-critical functions. It is provided without warranty; see `LICENSE`.
