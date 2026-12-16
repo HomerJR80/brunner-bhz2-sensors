@@ -1,4 +1,4 @@
-FROM ghcr.io/home-assistant/base-python:3.14-alpine3.24
+FROM ghcr.io/home-assistant/base-python:3.15-alpine3.24
 
 ARG BUILD_VERSION
 ARG BUILD_ARCH
