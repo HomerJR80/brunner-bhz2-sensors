@@ -21,7 +21,7 @@ The initial build contains no arbitrary parameter tuples, RPC setters, service-l
 
 ## Status
 
-`python3 -m unittest discover -s app -p 'test_*.py' -v` has passed (67 tests) and the add-on image built as `local/brunner-bhz2-sensors:0.1.16`. The image's MQTT client was tested against an isolated mock broker. Version 0.1.16, including the checked error-bitfield recorder, has not yet been installed or validated under the live Supervisor.
+`python3 -m unittest discover -s app -p 'test_*.py' -v` has passed (67 tests) and the add-on image built as `local/brunner-bhz2-sensors:0.1.17`. The image's MQTT client was tested against an isolated mock broker. Version 0.1.17, including the checked error-bitfield recorder, has not yet been installed or validated under the live Supervisor.
 
 ## Supported platforms
 
@@ -30,7 +30,7 @@ The initial build contains no arbitrary parameter tuples, RPC setters, service-l
 ## Requirements
 
 - Home Assistant OS or Supervised with Add-on Supervisor.
-- Observed on this installation: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64; add-on 0.1.9 was running and publishing sensor states. Version 0.1.16 has not yet been installed or validated on the live Supervisor.
+- Observed on this installation: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64; add-on 0.1.9 was running and publishing sensor states. Version 0.1.17 has not yet been installed or validated on the live Supervisor.
 - BRUNNER BHZ 2.0 display reachable from the add-on container on TCP 5434.
 - A Supervisor MQTT provider registered with `mqtt:need` (for example, Mosquitto).
 - The live-tested firmware/library combination. The protocol reference is unofficial reverse engineering; vendor compatibility is not guaranteed.
@@ -104,7 +104,7 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.16 -t local/brunner-bhz2-sensors:0.1.16 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.17 -t local/brunner-bhz2-sensors:0.1.17 .
 ```
 
 Build the image before running the suite: the image tests use that exact tag. `.dockerignore` keeps tests, caches and temporary options out of the image, and the host tests bind-mount `app/` instead. CI (`.github/workflows/ci.yaml`) runs Ruff, ShellCheck, Hadolint, the add-on linter, image build and this suite.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17 - 2026-12-27
+
+- Base image bumped to `ghcr.io/home-assistant/base-python:3.15-alpine3.24` and CI host Python aligned to 3.15 (supersedes Dependabot PR #3); Ruff target raised accordingly.
+
 ## 0.1.16 - 2026-12-27
 
 - Error-bitfield history is now written on change plus an hourly heartbeat instead of on every poll; unchanged values no longer rewrite the file (reduces SD-card wear and keeps the history relevant).
