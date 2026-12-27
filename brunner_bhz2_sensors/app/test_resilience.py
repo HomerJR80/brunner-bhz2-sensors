@@ -145,8 +145,8 @@ class ReconnectAvailabilityTests(unittest.TestCase):
         idx = next(i for i in range(first_online, len(client.messages)) if client.messages[i][:2] == (STATUS, b"offline"))
         after = client.messages[idx + 1:]
         topics = [t for t, _, _, _ in after]
-        self.assertEqual(sum(t.endswith("/config") for t in topics), 16)
-        self.assertEqual(sum(t.endswith("/state") for t in topics), 16)
+        self.assertEqual(sum(t.endswith("/config") for t in topics), 17)
+        self.assertEqual(sum(t.endswith("/state") for t in topics), 17)
         online_at = topics.index(STATUS)
         self.assertTrue(all(not t.endswith(("/config", "/state")) for t in topics[online_at + 1:]))
         self.assertEqual(after[online_at][1], b"online")
@@ -252,7 +252,7 @@ class BackoffTests(unittest.TestCase):
         h = RunHarness(interval=10)
         client = h.run([False])
         configs = [json.loads(p) for t, p, _, _ in client.messages if t.endswith("/config")]
-        self.assertEqual(len(configs), 16)
+        self.assertEqual(len(configs), 17)
         self.assertEqual(len(h.polls), 1)
         self.assertIn(b"online", status_messages(client))
 
@@ -384,7 +384,7 @@ class ReadmeConsistencyTests(unittest.TestCase):
         self.assertNotIn("  options.json\n", readme)
         self.assertIn("Observed on this installation:", readme)
         self.assertIn("0.1.9 was running", readme)
-        self.assertIn("Version 0.1.17 has not yet been installed or validated on the live Supervisor.", readme)
+        self.assertIn("Version 0.1.18 has not yet been installed or validated on the live Supervisor.", readme)
         self.assertIn("developed with the assistance of AI coding tools", readme)
         self.assertIn("repository-root `LICENSE` file", readme)
         license_text = (ADDON.parent / "LICENSE").read_text()

@@ -1,6 +1,6 @@
 # BHZ 2.0 Sensoren
 
-This add-on reads sixteen fixed telemetry/status values. It includes four read-only EOS error fields at `3.5.0.27`–`3.5.0.30`. Each error entity exposes the raw word plus its hexadecimal representation and the zero-based bit positions set. These positions are not error descriptions. The add-on performs no write/control calls; a read-only RPC may still cause network, CAN or cache activity. The add-on is experimental and **not a safety device**.
+This add-on reads seventeen fixed telemetry/status values. It includes four read-only EOS error fields at `3.5.0.27`–`3.5.0.30`. Each error entity exposes the raw word plus its hexadecimal representation and the zero-based bit positions set. These positions are not error descriptions. The add-on performs no write/control calls; a read-only RPC may still cause network, CAN or cache activity. The add-on is experimental and **not a safety device**.
 
 ## Setup
 
@@ -13,7 +13,7 @@ This add-on reads sixteen fixed telemetry/status values. It includes four read-o
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | Display address; required. If it is blank, the add-on stops with a configuration error. |
-| `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll opens a new TCP connection, performs a read-only login, and reads sixteen fixed values. Keep the interval conservative. |
+| `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll opens a new TCP connection, performs a read-only login, and reads seventeen fixed values. Keep the interval conservative. |
 | `display_message` | empty | Optional manually entered display message, stored as context in each local bitfield history record. It is not obtained from the controller and is read at add-on startup. |
 
 The minimum interval is a safety-oriented configuration limit, not a guarantee that every permitted polling frequency is harmless. No full-set live load validation has been done at 10 seconds.
@@ -47,4 +47,4 @@ If the broker is on another host or the network is not trusted, configure it to 
 - **Error-bitfield collection:** a snapshot of the four raw values, hexadecimal words and set-bit positions is written to `/data/error_bitfields.jsonl` when the values change, plus an hourly heartbeat. Every change is also printed to the add-on log (visible in the Home Assistant UI). The optional `display_message` option is user-entered context, not read from the appliance; it is read at startup, so a new note applies from the next add-on start. The log cap is enforced on the complete candidate file: new records are staged with retained newest history in a temporary file and atomically replace the current JSONL only when complete. A single row whose encoded size exceeds the 1 MiB cap is discarded. A failed staging or atomic replacement preserves the previous complete file, and write failures warn at most once every five minutes. Values are validated against the 15-bit range; unknown error meanings are not inferred.
 - **Error-bitfield availability:** a bitfield value outside the 15-bit range only affects that one entity: the collector logs the raw word (hex), skips its state publish, and the entity expires via `expire_after`. The other fifteen sensors stay online.
 - Only `amd64` has been built and tested.
-- The add-on has been run under a Home Assistant Supervisor on the user's installation (version 0.1.9). Version 0.1.17 has not yet been installed or validated there.
+- The add-on has been run under a Home Assistant Supervisor on the user's installation (version 0.1.9). Version 0.1.18 has not yet been installed or validated there.

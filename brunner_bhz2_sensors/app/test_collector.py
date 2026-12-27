@@ -16,9 +16,24 @@ import collector
 
 class AdditionalConfirmedSensorTests(unittest.TestCase):
     def test_burn_phase_sensor_is_read_only_and_decoded(self):
-        self.assertEqual(collector.SENSORS[11].address, (3, 5, 0, 20))
-        self.assertEqual(collector.SENSORS[11].name, "Abbrandphase")
+        phase = next(s for s in collector.SENSORS if s.address == (3, 5, 0, 20))
+        self.assertEqual(phase.name, "Abbrandphase")
         self.assertEqual(collector.decode_burn_phase(3), "Stufe 2 - Abbrand")
+
+    def test_burn_phase_is_published_as_plain_text_not_restricted_enum(self):
+        phase = next(s for s in collector.SENSORS if s.key == "burn_phase")
+        self.assertEqual(phase.device_class, "")
+        config = collector.discovery_config(phase, "dev", "dev/status")
+        self.assertNotIn("device_class", config)
+        self.assertNotIn("options", config)
+        self.assertNotIn("command_topic", config)
+        self.assertEqual(collector.decode_burn_phase(4), "Stufe 3 - Abbrand")
+
+    def test_kachelofen_kessel_s12_is_in_the_allowlist(self):
+        s12 = next(s for s in collector.SENSORS if s.address == (2, 2, 0, 17))
+        self.assertEqual(s12.name, "Kachelofen-/Kesselfühler S12")
+        self.assertEqual(s12.divisor, 10)
+        self.assertEqual(s12.default_entity_id, "sensor.brunner_bhz_2_0_kachelofen_kesselfuehler_s12")
 
     def test_burn_phase_unknown_code_is_explicit(self):
         self.assertEqual(collector.decode_burn_phase(99), "Unbekannt (99)")
@@ -144,7 +159,7 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
             logger = collector.ErrorFieldLogger(temp_dir)
             logger.record("timestamp", "display error text", fields)
             json.loads(Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8"))
-        self.assertEqual(len(values), 16)
+        self.assertEqual(len(values), 17)
         self.assertEqual(len(fields), 4)
         self.assertEqual(fields["eos_error_bitfield_1"]["set_bits"], [0, 2])
         field = next(s for s in collector.SENSORS if s.key.startswith("eos_error_bitfield_"))
@@ -172,7 +187,7 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
             collector.RPCClient = old_rpc
         self.assertEqual(version, "mock-gecan")
         published = {s.key for s, _ in values}
-        self.assertEqual(len(published), 15)
+        self.assertEqual(len(published), 16)
         self.assertNotIn("eos_error_bitfield_3", published)
         self.assertNotIn("eos_error_bitfield_3", fields)
         self.assertEqual(len(fields), 3)
@@ -199,10 +214,10 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
             collector.RPCClient.decode_frame(0, bad[:2], bad[2:])
 
     def test_fixed_allowlist_and_getter_encoding(self):
-        self.assertEqual(len(collector.SENSORS), 16)
+        self.assertEqual(len(collector.SENSORS), 17)
         self.assertEqual({s.address for s in collector.SENSORS}, {
             (2, 2, 0, 16), (2, 2, 0, 8), (2, 2, 0, 9), (2, 2, 0, 10),
-            (3, 3, 0, 0), (3, 3, 0, 2), (2, 3, 0, 6), (2, 3, 0, 2),
+            (3, 3, 0, 0), (3, 3, 0, 2), (2, 3, 0, 6), (2, 3, 0, 2), (2, 2, 0, 17),
             (2, 2, 0, 15), (2, 6, 0, 23), (2, 2, 0, 1), (3, 5, 0, 20),
             (3, 5, 0, 27), (3, 5, 0, 28), (3, 5, 0, 29), (3, 5, 0, 30)})
         self.assertEqual([s.address for s in collector.SENSORS if s.bitfield], [(3, 5, 0, n) for n in range(27, 31)])

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.18 - 2026-12-27
+
+- Added the Kachelofen/Kesselfühler S12 (`2.2.0.17`) as the seventeenth fixed allowlist entry.
+- Fixed the burn-phase discovery: it is now published as a plain text sensor instead of a restricted enum with pump options, which made Home Assistant reject valid phases (displayed as "Unbekannt").
+
 ## 0.1.17 - 2026-12-27
 
 - Base image bumped to `ghcr.io/home-assistant/base-python:3.15-alpine3.24` and CI host Python aligned to 3.15 (supersedes Dependabot PR #3); Ruff target raised accordingly.

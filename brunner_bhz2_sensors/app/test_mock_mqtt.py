@@ -9,7 +9,7 @@ from pathlib import Path
 import collector
 
 APP = Path(__file__).resolve().parent
-IMAGE = "local/brunner-bhz2-sensors:0.1.17"
+IMAGE = "local/brunner-bhz2-sensors:0.1.18"
 
 
 def read_exact(sock, size):
@@ -133,7 +133,7 @@ def container_harness(expected_online, deadline_s=20.0):
 
     class Stop:
         def __init__(self): self.deadline = time.monotonic() + deadline_s; self.flag = False
-        def is_set(self): return self.flag or (len(config_messages) >= 16 and len(online) >= expected_online) or time.monotonic() > self.deadline
+        def is_set(self): return self.flag or (len(config_messages) >= 17 and len(online) >= expected_online) or time.monotonic() > self.deadline
         def set(self): self.flag = True
         def wait(self, n): time.sleep(min(n, 0.05))
 
@@ -153,10 +153,10 @@ def container_harness(expected_online, deadline_s=20.0):
     collector.run(stop_event_factory=Stop)
     if len(online) < expected_online:
         raise SystemExit(f"only {len(online)} of {expected_online} online publishes")
-    if len(config_messages) < 16 or len(state_messages) < 16:
-        raise SystemExit(f"expected 16 discovery configs and 16+ state publishes; got {len(config_messages)} configs and {len(state_messages)} states")
-    if len({t for t, _ in config_messages}) != 16:
-        raise SystemExit(f"expected 16 unique discovery config topics; got {sorted({t for t, _ in config_messages})}")
+    if len(config_messages) < 17 or len(state_messages) < 17:
+        raise SystemExit(f"expected 17 discovery configs and 16+ state publishes; got {len(config_messages)} configs and {len(state_messages)} states")
+    if len({t for t, _ in config_messages}) != 17:
+        raise SystemExit(f"expected 17 unique discovery config topics; got {sorted({t for t, _ in config_messages})}")
 
 
 def run_container(broker):
@@ -191,10 +191,10 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         cfg = [m for m in broker.messages if m[0].endswith("/config")]
         states = [m for m in broker.messages if m[0].endswith("/state")]
-        self.assertGreaterEqual(len(cfg), 16)
-        self.assertGreaterEqual(len(states), 16)
-        self.assertEqual(len({t for t, *_ in cfg}), 16)  # exactly one config per entity
-        self.assertEqual(len({t for t, *_ in states}), 16)
+        self.assertGreaterEqual(len(cfg), 17)
+        self.assertGreaterEqual(len(states), 17)
+        self.assertEqual(len({t for t, *_ in cfg}), 17)  # exactly one config per entity
+        self.assertEqual(len({t for t, *_ in states}), 17)
         by_topic = {topic: json.loads(payload) for topic, payload, _, _ in cfg}
         self.assertIn("combustion_temperature_t1", " ".join(by_topic))
         self.assertIn("chimney_temperature_t3", " ".join(by_topic))
@@ -231,9 +231,9 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         after = broker.messages[lwt + 1:]
         after_cfg = [m for m in after if m[0].endswith("/config")]
         after_states = [m for m in after if m[0].endswith("/state")]
-        self.assertGreaterEqual(len(after_cfg), 16)
-        self.assertGreaterEqual(len(after_states), 16)
-        self.assertEqual(len({t for t, *_ in after_cfg}), 16)
+        self.assertGreaterEqual(len(after_cfg), 17)
+        self.assertGreaterEqual(len(after_states), 17)
+        self.assertEqual(len({t for t, *_ in after_cfg}), 17)
 
 
 if __name__ == "__main__": unittest.main()
