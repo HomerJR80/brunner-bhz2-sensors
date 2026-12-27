@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19 - 2026-12-27
+
+- Buffer entity friendly names reordered to `Pufferspeicher S03 oben`, `Pufferspeicher S04 Mitte`, `Pufferspeicher S05 unten` so they sort by sensor number in the overview (entity IDs unchanged).
+
 ## 0.1.18 - 2026-12-27
 
 - Added the Kachelofen/Kesselfühler S12 (`2.2.0.17`) as the seventeenth fixed allowlist entry.

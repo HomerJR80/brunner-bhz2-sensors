@@ -9,7 +9,7 @@ from pathlib import Path
 import collector
 
 APP = Path(__file__).resolve().parent
-IMAGE = "local/brunner-bhz2-sensors:0.1.18"
+IMAGE = "local/brunner-bhz2-sensors:0.1.19"
 
 
 def read_exact(sock, size):
