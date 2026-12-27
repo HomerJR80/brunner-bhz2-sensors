@@ -14,13 +14,13 @@ Fixed allowlist (twelve entities):
 - Circulation return temperature S10 (`2.2.0.15`)
 - Circulation temperature setpoint (`2.6.0.23`)
 - Warm-water volume-flow signal T2 (`2.2.0.1`)
-- Burn-phase enum `3.5.0.20` is now an enum sensor. Firmware codes 1–11 are decoded to its phase labels; any unrecognized code is displayed as `Unbekannt (<code>)`.
+- Combustion phase enum (`3.5.0.20`)
 
 The initial build contains no arbitrary parameter tuples, RPC setters, service-level RPCs, TCP/5433 broadcast client, command topics, or Home Assistant Core API access. A read-only GECAN RPC request can still cause network/CAN/cache activity. Do not use this add-on for safety interlocks or combustion control.
 
 ## Status
 
-Experimental prototype. Locally, 56 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has been run under a Home Assistant Supervisor (version 0.1.9), but version 0.1.10 has not yet been installed or validated on the live Supervisor or against all twelve live telemetry/status values.
+Experimental prototype. Locally, 56 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has been run under a Home Assistant Supervisor (version 0.1.9), but version 0.1.11 has not yet been installed or validated on the live Supervisor or against all twelve live telemetry/status values.
 
 ## Supported platforms
 
@@ -29,7 +29,7 @@ Experimental prototype. Locally, 56 unit/simulation/mock-broker/image tests have
 ## Requirements
 
 - Home Assistant OS or Supervised with Add-on Supervisor.
-- Observed on this installation: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64; add-on 0.1.9 was running and publishing sensor states. Version 0.1.10 has not yet been installed or validated on the live Supervisor.
+- Observed on this installation: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64; add-on 0.1.9 was running and publishing sensor states. Version 0.1.11 has not yet been installed or validated on the live Supervisor.
 - BRUNNER BHZ 2.0 display reachable from the add-on container on TCP 5434.
 - A Supervisor MQTT provider registered with `mqtt:need` (for example, Mosquitto).
 - The live-tested firmware/library combination. The protocol reference is unofficial reverse engineering; vendor compatibility is not guaranteed.
@@ -102,7 +102,7 @@ python3 -m unittest discover -s app -p 'test_*.py' -v
 Build locally for AMD64 using Docker:
 
 ```
-docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.10 -t local/brunner-bhz2-sensors:0.1.10 .
+docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.11 -t local/brunner-bhz2-sensors:0.1.11 .
 ```
 
 Build the image before running the suite: the image tests use that exact tag. `.dockerignore` keeps tests, caches and temporary options out of the image, and the host tests bind-mount `app/` instead. CI (`.github/workflows/ci.yaml`) runs Ruff, ShellCheck, Hadolint, the add-on linter, image build and this suite.

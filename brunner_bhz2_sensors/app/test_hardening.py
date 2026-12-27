@@ -83,7 +83,7 @@ class RepositoryHygieneTests(unittest.TestCase):
         readme = (ADDON / "README.md").read_text()
         self.assertIn("Observed on this installation:", readme)
         self.assertIn("0.1.9 was running", readme)
-        self.assertIn("0.1.10 has not yet been installed or validated", readme)
+        self.assertIn("0.1.11 has not yet been installed or validated", readme)
         self.assertNotIn("Verified target:", readme)
 
     def test_interval_minimum_is_consistent_in_config_docs_and_runtime(self):
@@ -109,7 +109,7 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_version_is_consistent_across_config_tests_docs_and_changelog(self):
         version = addon_version()
-        self.assertEqual(version, "0.1.10")
+        self.assertEqual(version, "0.1.11")
         import test_mock_mqtt
         self.assertEqual(test_mock_mqtt.IMAGE, f"local/brunner-bhz2-sensors:{version}")
         readme = (ADDON / "README.md").read_text()
@@ -128,7 +128,7 @@ class RepositoryHygieneTests(unittest.TestCase):
     def test_open_points_without_evidence_are_documented_not_guessed(self):
         docs = (ADDON / "DOCS.md").read_text()
         self.assertIn("sentinel", docs)
-        self.assertIn("Abbrandphase", docs)
+        self.assertIn("Phase/status semantics", docs)
         self.assertIn("Error bitfields", docs)
 
     def test_ci_runs_ruff_shellcheck_unittest_and_image_build(self):

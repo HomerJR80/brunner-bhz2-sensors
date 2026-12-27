@@ -43,7 +43,7 @@ If the broker is on another host or the network is not trusted, configure it to 
 ## Known limitations / open points
 
 - **Sensor sentinel values:** the firmware may use special raw values (for example for an open or shorted probe). There is no live/test evidence for them, so these values are currently published as normal numbers. No sentinel filtering has been guessed.
-- **Confirmed signal:** `Abbrandphase` (`3.5.0.20`) is now included as an enum sensor. Its text uses the firmware's phase descriptions (values 1–11); unknown codes remain explicitly labelled `Unbekannt (<code>)`.
+- **Phase/status semantics:** `3.5.0.20` is an EOS burn phase. This is distinct from the BHZ node-2 `S12 Kachelofen/Kessel` temperature and from EOS `T3` (named `Schornstein` in the firmware metadata).
 - **Error bitfields:** `3.5.0.27–.30` are not included in this version; when an error bit appears, compare it with the display before decoding and adding a human-readable mapping.
 - Only `amd64` has been built and tested.
-- This add-on has not yet been validated inside the running Home Assistant Supervisor or against all twelve live values.
+- This add-on has been run under a Home Assistant Supervisor on the user's installation (version 0.1.9). Version 0.1.11, with the burn-phase entity, has not yet been installed or validated there.

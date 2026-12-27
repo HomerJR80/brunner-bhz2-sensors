@@ -1,11 +1,17 @@
 # Changelog
 
+## 0.1.11
+
+- Add the read-only EOS burn-phase enum sensor at `3.5.0.20`, decoded using the firmware phase labels; unknown codes remain explicit.
+
 ## 0.1.10
 
 - Removed the redundant `startup: application` setting flagged by the Home Assistant add-on linter.
 - Updated Paho MQTT to 2.2.0 after reviewing the Dependabot update.
 - Treat one failed poll as transient: retain the last good state through `expire_after`, and publish `offline` after two consecutive failed polls.
 - Added read-only EOS burn-phase sensor `3.5.0.20` with firmware-documented enum labels; unknown values remain explicit.
+- Revalidated release contents after the phase sensor addition: 56 local tests pass, and the amd64 image builds with the new sensor.
+- Current package verification after the latest test/docs adjustments: 56 tests, image build, Ruff, ShellCheck and Hadolint all passed locally.
 
 ## 0.1.9
 
