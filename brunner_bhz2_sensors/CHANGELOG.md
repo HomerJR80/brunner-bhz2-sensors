@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16
+
+- Error-bitfield history is now written on change plus an hourly heartbeat instead of on every poll; unchanged values no longer rewrite the file (reduces SD-card wear and keeps the history relevant).
+- Every change of the raw values is additionally printed to the add-on log (visible in the Home Assistant UI) with raw, hex and set-bit positions.
+- Documented the startup semantics of the `display_message` note and the write strategy in README/DOCS.
+
 ## 0.1.15
 
 - Out-of-range EOS error-bitfield values now affect only that one entity: the raw word is logged (hex), its state publish is skipped and the entity expires; the other fifteen sensors stay online instead of a whole-poll failure.

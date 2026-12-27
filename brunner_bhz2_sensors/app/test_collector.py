@@ -68,6 +68,34 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
             rows = [json.loads(line) for line in Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8").splitlines()]
             self.assertEqual(rows[-1]["display_message"], "")
 
+    def test_error_bitfield_history_writes_on_change_and_heartbeat_only(self):
+        fields_off = {"f": {"raw": 0, "hex": "0x0000", "set_bits": []}}
+        fields_on = {"f": {"raw": 5, "hex": "0x0005", "set_bits": [0, 2]}}
+        clock = {"now": 0.0}
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch.object(collector.time, "monotonic", lambda: clock["now"]):
+                logger = collector.ErrorFieldLogger(temp_dir, heartbeat_seconds=60)
+                logger.record("t1", "", fields_off)   # first sample: baseline write
+                logger.record("t2", "", fields_off)   # unchanged, no heartbeat: skipped
+                clock["now"] = 61
+                logger.record("t3", "", fields_off)   # heartbeat due: written
+                logger.record("t4", "", fields_off)   # unchanged, no heartbeat: skipped
+                logger.record("t5", "", fields_on)    # change: written
+                logger.record("t6", "", fields_on)    # unchanged: skipped
+                clock["now"] = 200
+                logger.record("t7", "", fields_on)    # no change; heartbeat due at 61+60=121: written
+            rows = [json.loads(line)["timestamp"] for line in Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(rows, ["t1", "t3", "t5", "t7"])
+
+    def test_error_bitfield_changes_are_visible_in_the_addon_log(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            logger = collector.ErrorFieldLogger(temp_dir, heartbeat_seconds=3600)
+            with self.assertLogs(collector.LOG, level="INFO") as captured:
+                logger.record("t1", "", {"f": {"raw": 5, "hex": "0x0005", "set_bits": [0, 2]}})
+            self.assertTrue(any("changed" in m and "0x0005" in m for m in captured.output), captured.output)
+            with self.assertNoLogs(collector.LOG, level="INFO"):
+                logger.record("t2", "", {"f": {"raw": 5, "hex": "0x0005", "set_bits": [0, 2]}})
+
     def test_error_bitfield_log_rejects_single_record_larger_than_retention_cap(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             logger = collector.ErrorFieldLogger(temp_dir, max_bytes=256)

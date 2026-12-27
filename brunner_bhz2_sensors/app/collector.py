@@ -367,35 +367,67 @@ def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, ex
 
 
 class ErrorFieldLogger:
-    """Append timestamped bitfield observations and atomically retain newest rows."""
+    """Persist bitfield snapshots on change (plus a heartbeat) and mirror changes to the log."""
 
-    def __init__(self, directory: str, max_bytes: int = 1_048_576):
+    def __init__(self, directory: str, max_bytes: int = 1_048_576, heartbeat_seconds: int = 3600):
         self.path = os.path.join(directory, "error_bitfields.jsonl")
         self.max_bytes = max_bytes
+        self.heartbeat_seconds = heartbeat_seconds
+        self._last_signature = None
+        self._last_logged_signature = None
+        self._last_write_at = None
+        self._pending = False
         self._last_warning = 0.0
         if max_bytes < 256:
             raise ValueError("error-bitfield log size limit must be at least 256 bytes")
 
     def record(self, timestamp: str, display_message: str, fields: dict[str, dict[str, Any]]) -> None:
+        signature = tuple(sorted((key, spec["raw"]) for key, spec in fields.items()))
+        changed = signature != self._last_signature
+        now = time.monotonic()
+        due = self._last_write_at is None or now - self._last_write_at >= self.heartbeat_seconds
+        if changed and signature != self._last_logged_signature:
+            LOG.info("Error bitfields changed: %s", self._describe(fields))
+            self._last_logged_signature = signature
+        if not (changed or due or self._pending):
+            return
+        if self._commit_record(timestamp, display_message, fields):
+            self._last_signature = signature
+            self._last_write_at = now
+            self._pending = False
+
+    @staticmethod
+    def _describe(fields: dict[str, dict[str, Any]]) -> str:
+        parts = []
+        for key in sorted(fields):
+            value = fields[key]
+            raw = value.get("raw")
+            hex_word = value.get("hex") or (f"0x{raw:04X}" if isinstance(raw, int) else "?")
+            bits = value.get("set_bits") or []
+            parts.append(f"{key}: {hex_word} bits[{','.join(str(bit) for bit in bits) or '-'}]")
+        return "; ".join(parts)
+
+    def _commit_record(self, timestamp: str, display_message: str, fields: dict[str, dict[str, Any]]) -> bool:
         try:
             safe_message = display_message if isinstance(display_message, str) else ""
             safe_message = safe_message.encode("utf-8", "replace").decode("utf-8")[:256]
             row = {"timestamp": timestamp, "display_message": safe_message, "fields": fields}
             encoded = (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-            self._commit_record(encoded)
         except Exception as e:
-            self._warn(f"could not write error-bitfield history: {type(e).__name__}: {e}")
-
-    def _commit_record(self, encoded: bytes) -> None:
+            self._warn(f"could not encode error-bitfield history: {type(e).__name__}: {e}")
+            return False
         if len(encoded) > self.max_bytes:
             self._warn("record exceeds retention cap; sample not stored")
-            return
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            return False
         try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path, "rb") as f:
                 previous = f.readlines()
         except FileNotFoundError:
             previous = []
+        except OSError as e:
+            self._warn(f"could not read error-bitfield history: {e}")
+            return False
         lines = previous + [encoded]
         while sum(map(len, lines)) > self.max_bytes:
             lines.pop(0)
@@ -411,7 +443,9 @@ class ErrorFieldLogger:
                 os.unlink(temporary)
             except OSError:
                 pass
-            raise
+            self._warn("could not write error-bitfield history")
+            return False
+        return True
 
     def _warn(self, message: str) -> None:
         now = time.monotonic()
