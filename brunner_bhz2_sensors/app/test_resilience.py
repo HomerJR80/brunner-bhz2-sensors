@@ -239,7 +239,7 @@ class BackoffTests(unittest.TestCase):
         with patch.object(collector, "RPCClient", TimedRpc):
             stop = ScriptedStop([tick] * 60)
             with (
-                patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 10, "error_log_dir": "/tmp/brunner-test-log"}),
+                patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 10}),
                 patch.object(collector, "mqtt_service", return_value=("b", 1883, None, None, False)),
                 patch.object(collector.time, "monotonic", h.clock.monotonic),
                 patch.object(collector, "WAIT_SLICE", 0),
@@ -381,7 +381,7 @@ class ReadmeConsistencyTests(unittest.TestCase):
         self.assertNotIn("  options.json\n", readme)
         self.assertIn("Observed on this installation:", readme)
         self.assertIn("0.1.9 was running", readme)
-        self.assertIn("Version 0.1.14 has not yet been installed or validated on the live Supervisor.", readme)
+        self.assertIn("Version 0.1.15 has not yet been installed or validated on the live Supervisor.", readme)
         self.assertIn("developed with the assistance of AI coding tools", readme)
         self.assertIn("repository-root `LICENSE` file", readme)
         license_text = (ADDON.parent / "LICENSE").read_text()

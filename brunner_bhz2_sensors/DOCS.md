@@ -1,6 +1,6 @@
 # BHZ 2.0 Sensoren
 
-This add-on reads sixteen fixed telemetry/status values. Version 0.1.14 adds four read-only EOS error fields at `3.5.0.27`–`3.5.0.30`. Each error entity exposes the raw word plus its hexadecimal representation and the zero-based bit positions set. These positions are not error descriptions. The add-on performs no write/control calls; a read-only RPC may still cause network, CAN or cache activity. The add-on is experimental and **not a safety device**.
+This add-on reads sixteen fixed telemetry/status values. Version 0.1.15 adds four read-only EOS error fields at `3.5.0.27`–`3.5.0.30`. Each error entity exposes the raw word plus its hexadecimal representation and the zero-based bit positions set. These positions are not error descriptions. The add-on performs no write/control calls; a read-only RPC may still cause network, CAN or cache activity. The add-on is experimental and **not a safety device**.
 
 ## Setup
 
@@ -47,4 +47,4 @@ If the broker is on another host or the network is not trusted, configure it to 
 - **Error-bitfield collection:** each successful poll appends one UTC-timestamped snapshot of the four raw values, hexadecimal values and set-bit positions to `/data/error_bitfields.jsonl`. The optional `display_message` option is user-entered context, not read from the appliance. The log cap is enforced on the complete candidate file: new records are staged with retained newest history in a temporary file and atomically replace the current JSONL only when complete. A single row whose encoded size exceeds the 1 MiB cap is discarded. A failed staging or atomic replacement preserves the previous complete file, and write failures warn at most once every five minutes. Values are validated against the 15-bit range; unknown error meanings are not inferred. The add-on remains read-only toward the appliance; the log is local data in `/data`.
 
 - Only `amd64` has been built and tested.
-- The add-on has been run under a Home Assistant Supervisor on the user's installation (version 0.1.9). Version 0.1.14 has not yet been installed or validated there.
+- The add-on has been run under a Home Assistant Supervisor on the user's installation (version 0.1.9). Version 0.1.15 has not yet been installed or validated there.

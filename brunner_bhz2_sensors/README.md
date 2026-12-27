@@ -21,7 +21,7 @@ The initial build contains no arbitrary parameter tuples, RPC setters, service-l
 
 ## Status
 
-`python3 -m unittest discover -s app -p 'test_*.py' -v` has passed (65 tests) and the add-on image built as `local/brunner-bhz2-sensors:0.1.14`. The image's MQTT client was tested against an isolated mock broker. Version 0.1.14, including the checked error-bitfield recorder, has not yet been installed or validated under the live Supervisor.
+`python3 -m unittest discover -s app -p 'test_*.py' -v` has passed (65 tests) and the add-on image built as `local/brunner-bhz2-sensors:0.1.15`. The image's MQTT client was tested against an isolated mock broker. Version 0.1.15, including the checked error-bitfield recorder, has not yet been installed or validated under the live Supervisor.
 
 ## Supported platforms
 
@@ -30,7 +30,7 @@ The initial build contains no arbitrary parameter tuples, RPC setters, service-l
 ## Requirements
 
 - Home Assistant OS or Supervised with Add-on Supervisor.
-- Observed on this installation: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64; add-on 0.1.9 was running and publishing sensor states. Version 0.1.14 has not yet been installed or validated on the live Supervisor.
+- Observed on this installation: Home Assistant OS 18.4, Core 2026.12.2 and Supervisor 2026.12.2 on amd64; add-on 0.1.9 was running and publishing sensor states. Version 0.1.15 has not yet been installed or validated on the live Supervisor.
 - BRUNNER BHZ 2.0 display reachable from the add-on container on TCP 5434.
 - A Supervisor MQTT provider registered with `mqtt:need` (for example, Mosquitto).
 - The live-tested firmware/library combination. The protocol reference is unofficial reverse engineering; vendor compatibility is not guaranteed.

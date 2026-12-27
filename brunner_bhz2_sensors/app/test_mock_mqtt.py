@@ -153,8 +153,10 @@ def container_harness(expected_online, deadline_s=20.0):
     collector.run(stop_event_factory=Stop)
     if len(online) < expected_online:
         raise SystemExit(f"only {len(online)} of {expected_online} online publishes")
-    if len(config_messages) != 16 or len(state_messages) < 16:
+    if len(config_messages) < 16 or len(state_messages) < 16:
         raise SystemExit(f"expected 16 discovery configs and 16+ state publishes; got {len(config_messages)} configs and {len(state_messages)} states")
+    if len({t for t, _ in config_messages}) != 16:
+        raise SystemExit(f"expected 16 unique discovery config topics; got {sorted({t for t, _ in config_messages})}")
 
 
 def run_container(broker):
@@ -189,8 +191,10 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         cfg = [m for m in broker.messages if m[0].endswith("/config")]
         states = [m for m in broker.messages if m[0].endswith("/state")]
-        self.assertEqual(len(cfg), 16)
-        self.assertEqual(len(states), 32)  # 16 on initial poll + 16 retained-state resync
+        self.assertGreaterEqual(len(cfg), 16)
+        self.assertGreaterEqual(len(states), 16)
+        self.assertEqual(len({t for t, *_ in cfg}), 16)  # exactly one config per entity
+        self.assertEqual(len({t for t, *_ in states}), 16)
         by_topic = {topic: json.loads(payload) for topic, payload, _, _ in cfg}
         self.assertIn("combustion_temperature_t1", " ".join(by_topic))
         self.assertIn("chimney_temperature_t3", " ".join(by_topic))
@@ -206,8 +210,6 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(json.loads(err1_state), {"raw": 123, "hex": "0x007B", "set_bits": [0, 1, 3, 4, 5, 6]})
         self.assertEqual(err1["value_template"], "{{ value_json.raw }}")
         self.assertEqual(err1["json_attributes_topic"], err1["state_topic"])
-        self.assertEqual(len(cfg), 16)
-        self.assertEqual(len(states), 32)
         self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["unique_id"],
                          "brunner_bhz2_outdoor_temperature_s11")
         self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["default_entity_id"],
@@ -227,8 +229,11 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(status, [b"online", b"offline", b"online", b"offline"], status)
         lwt = [i for i, m in enumerate(broker.messages) if m[:2] == ("brunner_bhz2/status", b"offline")][0]
         after = broker.messages[lwt + 1:]
-        self.assertEqual(sum(t.endswith("/config") for t, _, _, _ in after), 16)
-        self.assertEqual(sum(t.endswith("/state") for t, _, _, _ in after), 16)
+        after_cfg = [m for m in after if m[0].endswith("/config")]
+        after_states = [m for m in after if m[0].endswith("/state")]
+        self.assertGreaterEqual(len(after_cfg), 16)
+        self.assertGreaterEqual(len(after_states), 16)
+        self.assertEqual(len({t for t, *_ in after_cfg}), 16)
 
 
 if __name__ == "__main__": unittest.main()

@@ -50,7 +50,7 @@ class SimulatedRunTests(unittest.TestCase):
         mqtt = Mqtt()
         StopAfterCycle.checks = 0
         with (
-            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300, "error_log_dir": "/tmp/brunner-test-log"}),
+            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300}),
             patch.object(collector, "mqtt_service", return_value=("mock-broker", 1883, None, None, False)),
             patch.object(collector, "mqtt_client", return_value=mqtt),
             patch.object(collector, "RPCClient", Rpc),
@@ -87,7 +87,7 @@ class SimulatedRunTests(unittest.TestCase):
             args[-1]()
             return mqtt
         with (
-            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300, "error_log_dir": "/tmp/brunner-test-log"}),
+            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300}),
             patch.object(collector, "mqtt_service", return_value=("mock-broker", 1883, None, None, False)),
             patch.object(collector, "mqtt_client", return_value=mqtt),
             patch.object(collector, "RPCClient", Rpc),
