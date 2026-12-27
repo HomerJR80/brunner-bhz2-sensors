@@ -126,23 +126,28 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
         self.assertEqual([c for c in (config.get("device_class"), config.get("state_class"), config.get("unit_of_measurement")) if c], [])
         self.assertNotIn("command_topic", config)
 
-    def test_poll_rejects_out_of_range_bitfield_without_partial_log_data(self):
+    def test_out_of_range_bitfield_is_skipped_others_still_publish(self):
         class FakeRpc:
-            def __init__(self, host): self.current = 0
+            def __init__(self, host): pass
             def __enter__(self): return self
             def __exit__(self, *_): pass
             def login_read_only(self): return "mock-gecan"
             def read_parameter(self, address):
                 sensor = collector.SENSOR_BY_ADDRESS[address]
                 if sensor.bitfield and address[3] == 29:
-                    return 0x10000, 65536.0
+                    return 0x10000, 65536.0  # High word set: invalid, must be skipped.
                 return 0, 0.0
         old_rpc, collector.RPCClient = collector.RPCClient, FakeRpc
         try:
-            with self.assertRaises(collector.ProtocolError):
-                collector.poll_controller("mock.invalid")
+            version, values, fields = collector.poll_controller("mock.invalid")
         finally:
             collector.RPCClient = old_rpc
+        self.assertEqual(version, "mock-gecan")
+        published = {s.key for s, _ in values}
+        self.assertEqual(len(published), 15)
+        self.assertNotIn("eos_error_bitfield_3", published)
+        self.assertNotIn("eos_error_bitfield_3", fields)
+        self.assertEqual(len(fields), 3)
 
     def test_error_bitfield_discovery_uses_raw_state_and_json_attributes(self):
         field = next(s for s in collector.SENSORS if s.key.startswith("eos_error_bitfield_"))

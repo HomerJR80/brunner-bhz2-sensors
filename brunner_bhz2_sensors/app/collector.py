@@ -218,7 +218,7 @@ class RPCClient:
             try:
                 encode_bitfield(raw)
             except ValueError as e:
-                raise ProtocolError(f"invalid value for {sensor.key}: {e}") from e
+                raise ProtocolError(f"invalid value for {sensor.key}: raw 0x{raw:08X} ({e})") from e
             return raw, float(raw)
         numeric = raw & 0xFFFF
         if sensor.signed16 and numeric >= 0x8000:
@@ -426,7 +426,15 @@ def poll_controller(host: str) -> tuple[str, list[tuple[Sensor, bytes]], dict[st
     with RPCClient(host) as rpc:
         version = rpc.login_read_only()
         for sensor in SENSORS:
-            raw, value = rpc.read_parameter(sensor.address)
+            try:
+                raw, value = rpc.read_parameter(sensor.address)
+            except ProtocolError as e:
+                if not sensor.bitfield:
+                    raise
+                # Isolate the fault to this entity: skip its state, keep the
+                # remaining telemetry online. The entity expires via expire_after.
+                LOG.warning("Skipping %s: %s", sensor.key, e)
+                continue
             if sensor.key in PUMP_KEYS:
                 payload = pump_state(raw).encode()
             elif sensor.key == "burn_phase":
@@ -435,7 +443,8 @@ def poll_controller(host: str) -> tuple[str, list[tuple[Sensor, bytes]], dict[st
                 try:
                     encoded = encode_bitfield(raw)
                 except ValueError as e:
-                    raise ProtocolError(f"invalid value for {sensor.key}: {e}") from e
+                    LOG.warning("Skipping %s: raw 0x%08X (%s)", sensor.key, raw, e)
+                    continue
                 payload = json.dumps(encoded).encode()
                 bitfields[sensor.key] = encoded
             else:

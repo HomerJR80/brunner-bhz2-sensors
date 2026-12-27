@@ -2,9 +2,10 @@
 
 ## 0.1.15
 
-- Prevent diagnostic-log formatting/I/O failures (including invalid Unicode in the optional user note) from affecting controller poll availability. Sanitize notes and fall back to empty for non-string values.
-- Isolate test log writes in temporary directories so host test runs never write `/data`.
-- Document `display_message` in the add-on options table.
+- Out-of-range EOS error-bitfield values now affect only that one entity: the raw word is logged (hex), its state publish is skipped and the entity expires; the other fifteen sensors stay online instead of a whole-poll failure.
+- Sanitized the optional `display_message` note (invalid Unicode replaced, non-strings ignored) and moved record encoding into the logger's guarded write path so diagnostics can never fail a poll.
+- Fixed mock-broker test assertions to be resilient to reconnect/resync timing, aligned README/DOCS version strings to 0.1.15 and removed the dead `error_log_dir` test option.
+- Isolated test log writes in temporary directories so host test runs never write `/data`.
 
 ## 0.1.14
 
