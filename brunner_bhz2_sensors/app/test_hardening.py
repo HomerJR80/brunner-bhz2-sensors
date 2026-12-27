@@ -70,10 +70,11 @@ class ExpiryTests(unittest.TestCase):
         h = RunHarness(interval=10)
         client = h.run([False])
         configs = [json.loads(p) for t, p, _, _ in client.messages if t.endswith("/config")]
-        self.assertEqual(len(configs), 11)
+        self.assertEqual(len(configs), 12)
         self.assertTrue(all(c["expire_after"] == 30 for c in configs), configs[0]["expire_after"])
 
     def test_readme_documents_expiry_rule(self):
+        self.assertIn("Sensor values expire in Home Assistant", (ADDON / "README.md").read_text())
         self.assertIn("`expire_after` = max(30 s, 3 × `update_interval`)", (ADDON / "README.md").read_text())
 
 
@@ -127,8 +128,8 @@ class RepositoryHygieneTests(unittest.TestCase):
     def test_open_points_without_evidence_are_documented_not_guessed(self):
         docs = (ADDON / "DOCS.md").read_text()
         self.assertIn("sentinel", docs)
-        self.assertIn("hour", docs)
-        self.assertIn("no live/test evidence", docs)
+        self.assertIn("Abbrandphase", docs)
+        self.assertIn("Error bitfields", docs)
 
     def test_ci_runs_ruff_shellcheck_unittest_and_image_build(self):
         ci = (REPO / ".github/workflows/ci.yaml").read_text()

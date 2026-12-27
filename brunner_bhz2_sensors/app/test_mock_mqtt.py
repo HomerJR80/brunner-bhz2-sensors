@@ -181,8 +181,8 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         cfg = [m for m in broker.messages if m[0].endswith("/config")]
         states = [m for m in broker.messages if m[0].endswith("/state")]
-        self.assertEqual(len(cfg), 11)
-        self.assertEqual(len(states), 11)
+        self.assertEqual(len(cfg), 12)
+        self.assertEqual(len(states), 12)
         by_topic = {topic: json.loads(payload) for topic, payload, _, _ in cfg}
         self.assertIn("combustion_temperature_t1", " ".join(by_topic))
         self.assertIn("chimney_temperature_t3", " ".join(by_topic))
@@ -212,8 +212,8 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(status, [b"online", b"offline", b"online", b"offline"], status)
         lwt = [i for i, m in enumerate(broker.messages) if m[:2] == ("brunner_bhz2/status", b"offline")][0]
         after = broker.messages[lwt + 1:]
-        self.assertEqual(sum(t.endswith("/config") for t, _, _, _ in after), 11)
-        self.assertEqual(sum(t.endswith("/state") for t, _, _, _ in after), 11)
+        self.assertEqual(sum(t.endswith("/config") for t, _, _, _ in after), 12)
+        self.assertEqual(sum(t.endswith("/state") for t, _, _, _ in after), 12)
 
 
 if __name__ == "__main__": unittest.main()

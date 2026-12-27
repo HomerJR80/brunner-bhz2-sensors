@@ -13,7 +13,15 @@ sys.modules.setdefault("yaml", type("YamlStub", (), {"safe_load": staticmethod(l
 import collector
 
 
-class ProtocolTests(unittest.TestCase):
+class AdditionalConfirmedSensorTests(unittest.TestCase):
+    def test_burn_phase_sensor_is_read_only_and_decoded(self):
+        self.assertEqual(collector.SENSORS[-1].address, (3, 5, 0, 20))
+        self.assertEqual(collector.SENSORS[-1].name, "Abbrandphase")
+        self.assertEqual(collector.decode_burn_phase(3), "Stufe 2 - Abbrand")
+
+    def test_burn_phase_unknown_code_is_explicit(self):
+        self.assertEqual(collector.decode_burn_phase(99), "Unbekannt (99)")
+
     def test_frame_checksum_includes_rpc_opcode_and_payload(self):
         self.assertEqual(collector.RPCClient.frame(0x3B, bytes((2, 2, 0, 0, 16))),
                          bytes((0x3B, 5, 2, 2, 0, 0, 16, 0x54)))
@@ -28,11 +36,11 @@ class ProtocolTests(unittest.TestCase):
             collector.RPCClient.decode_frame(0, bad[:2], bad[2:])
 
     def test_fixed_allowlist_and_getter_encoding(self):
-        self.assertEqual(len(collector.SENSORS), 11)
+        self.assertEqual(len(collector.SENSORS), 12)
         self.assertEqual({s.address for s in collector.SENSORS}, {
             (2, 2, 0, 16), (2, 2, 0, 8), (2, 2, 0, 9), (2, 2, 0, 10),
             (3, 3, 0, 0), (3, 3, 0, 2), (2, 3, 0, 6), (2, 3, 0, 2),
-            (2, 2, 0, 15), (2, 6, 0, 23), (2, 2, 0, 1)})
+            (2, 2, 0, 15), (2, 6, 0, 23), (2, 2, 0, 1), (3, 5, 0, 20)})
         by_address = {s.address: s for s in collector.SENSORS}
         self.assertEqual((by_address[(3, 3, 0, 0)].name, by_address[(3, 3, 0, 0)].divisor),
                          ("Brennraumtemperatur T1", 10))
@@ -41,7 +49,8 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(by_address[(2, 2, 0, 16)].default_entity_id,
                          "sensor.brunner_bhz_2_0_aussentemperatur_s11")
         self.assertEqual(by_address[(2, 3, 0, 6)].name, "Warmwasser-Zirkulationspumpe A07")
-        self.assertEqual(by_address[(2, 2, 0, 1)].unit, "L/min")
+        self.assertEqual((by_address[(2, 2, 0, 1)].unit, by_address[(3, 5, 0, 20)].name),
+                         ("L/min", "Abbrandphase"))
         client = collector.RPCClient("mock")
         client.sock = object()
         with patch.object(client, "call", return_value=(530).to_bytes(4, "big")) as call:

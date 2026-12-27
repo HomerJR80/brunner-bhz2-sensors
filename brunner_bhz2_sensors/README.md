@@ -1,8 +1,8 @@
 # BRUNNER BHZ 2.0 Sensors — read-only Home Assistant add-on
 
-A small Home Assistant add-on that reads eleven user-confirmed read-only telemetry values from the BRUNNER BHZ 2.0 display over GECAN TCP/RPC (port 5434) and publishes sensor-only MQTT Discovery entities.
+A small Home Assistant add-on that reads twelve fixed telemetry/status values from the BRUNNER BHZ 2.0 display over GECAN TCP/RPC (port 5434) and publishes sensor-only MQTT Discovery entities.
 
-Fixed allowlist:
+Fixed allowlist (twelve entities):
 - Outdoor temperature S11 (`2.2.0.16`)
 - Buffer top S03 (`2.2.0.8`)
 - Buffer middle S04 (`2.2.0.9`)
@@ -14,12 +14,13 @@ Fixed allowlist:
 - Circulation return temperature S10 (`2.2.0.15`)
 - Circulation temperature setpoint (`2.6.0.23`)
 - Warm-water volume-flow signal T2 (`2.2.0.1`)
+- Burn-phase enum `3.5.0.20` is now an enum sensor. Firmware codes 1–11 are decoded to its phase labels; any unrecognized code is displayed as `Unbekannt (<code>)`.
 
 The initial build contains no arbitrary parameter tuples, RPC setters, service-level RPCs, TCP/5433 broadcast client, command topics, or Home Assistant Core API access. A read-only GECAN RPC request can still cause network/CAN/cache activity. Do not use this add-on for safety interlocks or combustion control.
 
 ## Status
 
-Experimental prototype. Locally, 54 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has been run under a Home Assistant Supervisor (version 0.1.9), but version 0.1.10 has not yet been installed or validated on the live Supervisor or against all eleven live telemetry values.
+Experimental prototype. Locally, 56 unit/simulation/mock-broker/image tests have passed and an AMD64 container image has built. The built image's MQTT client was exercised against an isolated mock broker, including a simulated broker-side disconnect with Last Will delivery and reconnect. It has been run under a Home Assistant Supervisor (version 0.1.9), but version 0.1.10 has not yet been installed or validated on the live Supervisor or against all twelve live telemetry/status values.
 
 ## Supported platforms
 
@@ -38,7 +39,7 @@ Experimental prototype. Locally, 54 unit/simulation/mock-broker/image tests have
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | IP or hostname of the BHZ 2.0 display; required. The empty distributable default prevents accidental startup until configured. |
-| `update_interval` | `300` | Poll interval in seconds; allowed range 10–3600. One poll creates a fresh TCP connection/login and reads eleven values, so keep the interval conservative. |
+| `update_interval` | `300` | Poll interval in seconds; allowed range 10–3600. One poll creates a fresh TCP connection/login and reads twelve values, so keep the interval conservative. |
 
 The add-on declares `mqtt:need`; a Supervisor MQTT provider is required. Host, port and credentials are retrieved through Supervisor service discovery and are not entered in add-on options.
 MQTT TLS follows the Supervisor-reported `ssl` flag; the add-on does not override it. `ssl: false` is the usual case for the Mosquitto add-on on the same Home Assistant host (internal Supervisor network). With `ssl: true` the broker certificate must be trusted by the container's CA trust store. See `DOCS.md`.
@@ -67,7 +68,7 @@ brunner_bhz2_sensors/
 
 There is no `options.json` in the repository: the Supervisor writes the configured options to `/data/options.json` inside the container at runtime.
 
-After adding the app repository in HA, set `controller_host` to the display IP. The default interval is 300 seconds; the minimum is 10 seconds. This is a protective configuration limit, not a guarantee that every permitted interval is harmless; the available 1-second test used four getters per poll, not the current eleven-value poll set. Review load/behavior before choosing a short interval. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new defaults.
+After adding the app repository in HA, set `controller_host` to the display IP. The default interval is 300 seconds; the minimum is 10 seconds. This is a protective configuration limit, not a guarantee that every permitted interval is harmless; the available 1-second test used four getters per poll, not the current twelve-value poll set. Review load/behavior before choosing a short interval. Existing installation options and entity IDs are not changed by editing this source; install/update the app separately to apply new defaults.
 
 ## Security / data flow
 
@@ -79,7 +80,7 @@ After adding the app repository in HA, set `controller_host` to the display IP. 
 - No privileged mode, host networking, host devices, custom Linux capabilities, ports, SSH/Telnet, or HA Core/Supervisor admin API access is requested. Network access is limited by implementation to the configured controller TCP/5434 and Supervisor-discovered MQTT broker.
 - Configuration and source contain no vendor firmware, the full parameter XML, or private credentials. The level-1 protocol key is publicly documented in an unofficial community reference, not a user secret.
 - Reads generate RPC traffic and may lead to CAN/cache reads. Use a conservative interval; review load/behavior before using short intervals.
-- Friendly names omit the repeated BRUNNER prefix. MQTT Discovery sets explicit `default_entity_id` values for all eleven entities (for example `sensor.brunner_bhz_2_0_aussentemperatur_s11`). Home Assistant only uses `default_entity_id` when first registering the stable `unique_id`; it does not rename an already registered entity. Keep `unique_id` unchanged. If deleting old entities in HA, remove their retained MQTT Discovery config messages too; otherwise old entities may be rediscovered. This add-on does not delete or modify retained old discovery topics.
+- Friendly names omit the repeated BRUNNER prefix. MQTT Discovery sets explicit `default_entity_id` values for all twelve entities (for example `sensor.brunner_bhz_2_0_aussentemperatur_s11`). Home Assistant only uses `default_entity_id` when first registering the stable `unique_id`; it does not rename an already registered entity. Keep `unique_id` unchanged. If deleting old entities in HA, remove their retained MQTT Discovery config messages too; otherwise old entities may be rediscovered. This add-on does not delete or modify retained old discovery topics.
 - **Unavailable handling:** one failed poll is treated as transient: the last good state remains published through `expire_after` and `offline` is announced after two consecutive failed polls. This delays explicit unavailability by one interval. A successful recovery immediately republishes the current values and `online`.
 
 ## Availability and failure behavior

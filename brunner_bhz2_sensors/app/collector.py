@@ -26,6 +26,20 @@ PUMP_KEYS = {"dhw_circulation_pump_a07", "dhw_loading_pump_a03"}
 PUMP_STATES = {0: "Aus", 1: "Ein"}
 PUMP_UNKNOWN = "Unbekannt"
 PUMP_OPTIONS = [*PUMP_STATES.values(), PUMP_UNKNOWN]
+BURN_PHASES = {
+    0: "Keine Meldung",
+    1: "Ofentür offen",
+    2: "Stufe 1 - Anheizen",
+    3: "Stufe 2 - Abbrand",
+    4: "Stufe 3 - Abbrand",
+    5: "Stufe 4 - Ausbrand",
+    6: "Stufe 5 - Glut",
+    7: "Ruhe",
+    8: "Pellet: Zündung",
+    9: "Pellet: Abbrand",
+    10: "Pellet: Ausbrand",
+    11: "Pellet: beendet",
+}
 MIN_EXPIRY = 30  # Seconds; keeps HA from expiring values between short polls.
 
 # Exit codes understood by rootfs/etc/services.d/brunner-sensors/finish.
@@ -81,6 +95,9 @@ SENSORS = (
     Sensor((2, 2, 0, 1), "dhw_flow_t2", "Warmwasser-Volumenstrom T2", "L/min", 10,
            default_entity_id="sensor.brunner_bhz_2_0_warmwasser_volumenstrom_t2",
            device_class="volume_flow_rate", state_class="measurement", suggested_display_precision=1),
+    Sensor((3, 5, 0, 20), "burn_phase", "Abbrandphase", "", 1,
+           default_entity_id="sensor.brunner_bhz_2_0_abbrandphase_t3",
+           device_class="enum", state_class="", suggested_display_precision=0),
 )
 
 
@@ -283,6 +300,12 @@ def pump_state(raw: int) -> str:
     return PUMP_STATES.get(raw & 0xFFFF, PUMP_UNKNOWN)
 
 
+def decode_burn_phase(raw: int) -> str:
+    """Decode the documented EOS burn-phase enumeration without guessing unknown codes."""
+    value = raw & 0xFFFF
+    return BURN_PHASES.get(value, f"Unbekannt ({value})")
+
+
 def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, expiry: int = 180) -> dict[str, Any]:
     return {
         "name": sensor.name,
@@ -310,6 +333,8 @@ def poll_controller(host: str) -> tuple[str, list[tuple[Sensor, bytes]]]:
             raw, value = rpc.read_parameter(sensor.address)
             if sensor.key in PUMP_KEYS:
                 payload = pump_state(raw).encode()
+            elif sensor.key == "burn_phase":
+                payload = decode_burn_phase(raw).encode()
             else:
                 payload = f"{value:.1f}".encode()
             values.append((sensor, payload))

@@ -141,8 +141,8 @@ class ReconnectAvailabilityTests(unittest.TestCase):
         idx = next(i for i in range(first_online, len(client.messages)) if client.messages[i][:2] == (STATUS, b"offline"))
         after = client.messages[idx + 1:]
         topics = [t for t, _, _, _ in after]
-        self.assertEqual(sum(t.endswith("/config") for t in topics), 11)
-        self.assertEqual(sum(t.endswith("/state") for t in topics), 11)
+        self.assertEqual(sum(t.endswith("/config") for t in topics), 12)
+        self.assertEqual(sum(t.endswith("/state") for t in topics), 12)
         online_at = topics.index(STATUS)
         self.assertTrue(all(not t.endswith(("/config", "/state")) for t in topics[online_at + 1:]))
         self.assertEqual(after[online_at][1], b"online")
@@ -170,7 +170,8 @@ class ReconnectAvailabilityTests(unittest.TestCase):
         self.assertEqual(client.messages[:first_offline_lwt], [])
         states = {t: p for t, p, _, _ in client.messages if t.endswith("/state") and "pump" not in t}
         self.assertTrue(states)
-        self.assertTrue(all(p == b"3.0" for p in states.values()), states)
+        self.assertTrue(all(p == b"3.0" for t, p in states.items() if not t.endswith("/burn_phase/state")), states)
+        self.assertEqual(states["brunner_bhz2/burn_phase/state"], b"Unbekannt (103)")
         self.assertEqual(status_messages(client)[-2], b"online")
 
     def test_publish_refuses_to_queue_when_disconnected(self):
@@ -246,7 +247,7 @@ class BackoffTests(unittest.TestCase):
         h = RunHarness(interval=10)
         client = h.run([False])
         configs = [json.loads(p) for t, p, _, _ in client.messages if t.endswith("/config")]
-        self.assertEqual(len(configs), 11)
+        self.assertEqual(len(configs), 12)
         self.assertEqual(len(h.polls), 1)
         self.assertIn(b"online", status_messages(client))
 

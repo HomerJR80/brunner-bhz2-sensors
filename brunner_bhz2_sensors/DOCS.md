@@ -1,6 +1,6 @@
 # BHZ 2.0 Sensoren
 
-This add-on reads eleven fixed telemetry values from a BRUNNER BHZ 2.0 display (GECAN RPC, TCP 5434) and publishes them as read-only MQTT Discovery sensors. It sends no write or control commands. It is experimental and **not a safety device**.
+This add-on reads twelve fixed values from a BRUNNER BHZ 2.0 display via GECAN RPC on TCP port 5434 and publishes them as read-only MQTT Discovery sensors. It sends no write or control commands. It is experimental and **not a safety device**. It has not yet been validated inside a Home Assistant Supervisor or against all twelve live values.
 
 ## Setup
 
@@ -13,7 +13,7 @@ This add-on reads eleven fixed telemetry values from a BRUNNER BHZ 2.0 display (
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | Display address; required. If it is blank, the add-on stops with a configuration error. |
-| `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll creates a new TCP connection, performs a read-only login and reads eleven parameters. Keep the interval conservative. |
+| `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll creates a new TCP connection, performs a read-only login and reads twelve values. Keep the interval conservative. |
 
 The minimum interval is a safety-oriented configuration limit, not a guarantee that every permitted polling frequency is harmless. No full-set live load validation has been done at 10 seconds.
 
@@ -43,5 +43,7 @@ If the broker is on another host or the network is not trusted, configure it to 
 ## Known limitations / open points
 
 - **Sensor sentinel values:** the firmware may use special raw values (for example for an open or shorted probe). There is no live/test evidence for them, so these values are currently published as normal numbers. No sentinel filtering has been guessed.
-- **Login at the hour boundary:** the level-1 key is derived from the current UTC hour. A clock offset or a poll right at the hour change could cause a refused login. There is no live/test evidence for this, so no extra retry with the neighbouring hour was added. Such a poll simply fails and the normal backoff applies.
-- Only `amd64` has been built and tested. The add-on has not yet been validated inside a Home Assistant Supervisor or against all eleven live values.
+- **Confirmed signal:** `Abbrandphase` (`3.5.0.20`) is now included as an enum sensor. Its text uses the firmware's phase descriptions (values 1–11); unknown codes remain explicitly labelled `Unbekannt (<code>)`.
+- **Error bitfields:** `3.5.0.27–.30` are not included in this version; when an error bit appears, compare it with the display before decoding and adding a human-readable mapping.
+- Only `amd64` has been built and tested.
+- This add-on has not yet been validated inside the running Home Assistant Supervisor or against all twelve live values.
