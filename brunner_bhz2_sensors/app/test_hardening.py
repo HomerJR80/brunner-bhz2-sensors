@@ -83,7 +83,7 @@ class RepositoryHygieneTests(unittest.TestCase):
         readme = (ADDON / "README.md").read_text()
         self.assertIn("Observed on this installation:", readme)
         self.assertIn("0.1.9 was running", readme)
-        self.assertIn("Version 0.1.20 has not yet been installed or validated", readme)
+        self.assertIn("Version 0.1.20 is installed and publishing under the live Supervisor since 2026-12-27", readme)
         self.assertNotIn("Verified target:", readme)
 
     def test_interval_minimum_is_consistent_in_config_docs_and_runtime(self):

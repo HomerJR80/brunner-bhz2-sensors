@@ -384,7 +384,7 @@ class ReadmeConsistencyTests(unittest.TestCase):
         self.assertNotIn("  options.json\n", readme)
         self.assertIn("Observed on this installation:", readme)
         self.assertIn("0.1.9 was running", readme)
-        self.assertIn("Version 0.1.20 has not yet been installed or validated on the live Supervisor.", readme)
+        self.assertIn("Version 0.1.20 is installed and publishing under the live Supervisor since 2026-12-27", readme)
         self.assertIn("developed with the assistance of AI coding tools", readme)
         self.assertIn("repository-root `LICENSE` file", readme)
         license_text = (ADDON.parent / "LICENSE").read_text()
