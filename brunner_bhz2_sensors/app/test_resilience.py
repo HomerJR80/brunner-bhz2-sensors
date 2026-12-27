@@ -92,7 +92,10 @@ def make_rpc(log, fail=lambda n: False):
             if fail(len(log)):
                 raise ConnectionError("controller unreachable")
             return "mock-gecan"
-        def read_parameter(self, address): return 100 + len(log), float(len(log))
+        def read_parameter(self, address):
+            sensor = collector.SENSOR_BY_ADDRESS[address]
+            raw = 100 + len(log)
+            return raw, float(raw & 0x7FFF) if sensor.bitfield else float(raw)
     return Rpc
 
 
@@ -117,6 +120,7 @@ class RunHarness:
             patch.object(collector.time, "monotonic", self.clock.monotonic),
             patch.object(collector, "WAIT_SLICE", 0),
             patch.object(collector.signal, "signal"),
+            patch.object(collector, "ERROR_LOG_DIR", tempfile.mkdtemp(prefix="brunner-test-log-")),
         ):
             collector.run(stop_event_factory=lambda: stop, client_factory=self.client.factory)
         return self.client
@@ -141,8 +145,8 @@ class ReconnectAvailabilityTests(unittest.TestCase):
         idx = next(i for i in range(first_online, len(client.messages)) if client.messages[i][:2] == (STATUS, b"offline"))
         after = client.messages[idx + 1:]
         topics = [t for t, _, _, _ in after]
-        self.assertEqual(sum(t.endswith("/config") for t in topics), 12)
-        self.assertEqual(sum(t.endswith("/state") for t in topics), 12)
+        self.assertEqual(sum(t.endswith("/config") for t in topics), 16)
+        self.assertEqual(sum(t.endswith("/state") for t in topics), 16)
         online_at = topics.index(STATUS)
         self.assertTrue(all(not t.endswith(("/config", "/state")) for t in topics[online_at + 1:]))
         self.assertEqual(after[online_at][1], b"online")
@@ -170,7 +174,8 @@ class ReconnectAvailabilityTests(unittest.TestCase):
         self.assertEqual(client.messages[:first_offline_lwt], [])
         states = {t: p for t, p, _, _ in client.messages if t.endswith("/state") and "pump" not in t}
         self.assertTrue(states)
-        self.assertTrue(all(p == b"3.0" for t, p in states.items() if not t.endswith("/burn_phase/state")), states)
+        self.assertTrue(all(p == b"103.0" for t, p in states.items() if not (t.endswith("/burn_phase/state") or "/eos_error_bitfield_" in t)), states)
+        self.assertEqual(json.loads(states["brunner_bhz2/eos_error_bitfield_1/state"])["raw"], 103)
         self.assertEqual(states["brunner_bhz2/burn_phase/state"], b"Unbekannt (103)")
         self.assertEqual(status_messages(client)[-2], b"online")
 
@@ -234,7 +239,7 @@ class BackoffTests(unittest.TestCase):
         with patch.object(collector, "RPCClient", TimedRpc):
             stop = ScriptedStop([tick] * 60)
             with (
-                patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 10}),
+                patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 10, "error_log_dir": "/tmp/brunner-test-log"}),
                 patch.object(collector, "mqtt_service", return_value=("b", 1883, None, None, False)),
                 patch.object(collector.time, "monotonic", h.clock.monotonic),
                 patch.object(collector, "WAIT_SLICE", 0),
@@ -247,7 +252,7 @@ class BackoffTests(unittest.TestCase):
         h = RunHarness(interval=10)
         client = h.run([False])
         configs = [json.loads(p) for t, p, _, _ in client.messages if t.endswith("/config")]
-        self.assertEqual(len(configs), 12)
+        self.assertEqual(len(configs), 16)
         self.assertEqual(len(h.polls), 1)
         self.assertIn(b"online", status_messages(client))
 
@@ -376,7 +381,7 @@ class ReadmeConsistencyTests(unittest.TestCase):
         self.assertNotIn("  options.json\n", readme)
         self.assertIn("Observed on this installation:", readme)
         self.assertIn("0.1.9 was running", readme)
-        self.assertIn("0.1.11 has not yet been installed or validated", readme)
+        self.assertIn("Version 0.1.14 has not yet been installed or validated on the live Supervisor.", readme)
         self.assertIn("developed with the assistance of AI coding tools", readme)
         self.assertIn("repository-root `LICENSE` file", readme)
         license_text = (ADDON.parent / "LICENSE").read_text()
@@ -388,7 +393,10 @@ class ReadmeConsistencyTests(unittest.TestCase):
     def test_readme_test_count_matches_suite(self):
         import re
         readme = (ADDON / "README.md").read_text()
-        claimed = int(re.search(r"Locally, (\d+) unit/simulation/mock-broker/image tests", readme).group(1))
+        match = re.search(r"\((\d+) tests\)", readme)
+        self.assertIsNotNone(match)
+        assert match is not None
+        claimed = int(match.group(1))
         suite = unittest.defaultTestLoader.discover(str(APP), pattern="test_*.py")
         def count(s):
             return sum(count(t) for t in s) if isinstance(s, unittest.TestSuite) else 1

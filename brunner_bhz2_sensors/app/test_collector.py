@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -15,12 +16,141 @@ import collector
 
 class AdditionalConfirmedSensorTests(unittest.TestCase):
     def test_burn_phase_sensor_is_read_only_and_decoded(self):
-        self.assertEqual(collector.SENSORS[-1].address, (3, 5, 0, 20))
-        self.assertEqual(collector.SENSORS[-1].name, "Abbrandphase")
+        self.assertEqual(collector.SENSORS[11].address, (3, 5, 0, 20))
+        self.assertEqual(collector.SENSORS[11].name, "Abbrandphase")
         self.assertEqual(collector.decode_burn_phase(3), "Stufe 2 - Abbrand")
 
     def test_burn_phase_unknown_code_is_explicit(self):
         self.assertEqual(collector.decode_burn_phase(99), "Unbekannt (99)")
+
+    def test_error_bitfield_raw_value_and_zero_based_set_bit_list(self):
+        fields = [s for s in collector.SENSORS if s.key.startswith("eos_error_bitfield_")]
+        self.assertEqual(len(fields), 4)
+        self.assertEqual(len({s.address for s in fields}), 4)
+        self.assertEqual({s.address for s in fields}, {(3, 5, 0, n) for n in range(27, 31)})
+        self.assertEqual(collector.encode_bitfield(0), {"raw": 0, "hex": "0x0000", "set_bits": []})
+        self.assertEqual(collector.encode_bitfield(1), {"raw": 1, "hex": "0x0001", "set_bits": [0]})
+        self.assertEqual(collector.encode_bitfield(0b10000101),
+                         {"raw": 133, "hex": "0x0085", "set_bits": [0, 2, 7]})
+        self.assertEqual(collector.encode_bitfield(0x4001),
+                         {"raw": 16385, "hex": "0x4001", "set_bits": [0, 14]})
+        self.assertEqual(collector.encode_bitfield(0x7FFF),
+                         {"raw": 32767, "hex": "0x7FFF", "set_bits": list(range(15))})
+        for invalid in (-1, 0x8000, 0x10000, 0xFFFFFFFF, True):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                collector.encode_bitfield(invalid)
+        with self.assertRaises(ValueError):
+            collector.encode_bitfield(1.0)  # type: ignore[arg-type]
+
+    def test_error_bitfield_logs_keep_raw_values_and_message_context(self):
+        fields = [s for s in collector.SENSORS if s.bitfield]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            logger = collector.ErrorFieldLogger(temp_dir)
+            stamp = "2026-12-27T10:00:00+00:00"
+            records = {fields[0].key: collector.encode_bitfield(0x4001),
+                       fields[1].key: collector.encode_bitfield(0),
+                       fields[2].key: collector.encode_bitfield(5),
+                       fields[3].key: collector.encode_bitfield(32767)}
+            logger.record(stamp, "Display: F?? Meldung", records)
+            output = Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8")
+            self.assertEqual(len(output.splitlines()), 1)
+            row = json.loads(output)
+            self.assertEqual(row, {"timestamp": stamp, "display_message": "Display: F?? Meldung",
+                                   "fields": records})
+
+    def test_error_bitfield_log_sanitizes_non_string_and_surrogate_display_note(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            logger = collector.ErrorFieldLogger(temp_dir)
+            logger.record("ts", "note \ud800", {"field": {"raw": 1}})
+            row = json.loads(Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(row["display_message"], "note ?")
+            logger.record("ts2", None, {"field": {"raw": 2}})  # type: ignore[arg-type]
+            rows = [json.loads(line) for line in Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(rows[-1]["display_message"], "")
+
+    def test_error_bitfield_log_rejects_single_record_larger_than_retention_cap(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            logger = collector.ErrorFieldLogger(temp_dir, max_bytes=256)
+            logger.record("timestamp", "M" * 2000, {"field": {"raw": 1}})
+            path = Path(temp_dir, "error_bitfields.jsonl")
+            self.assertFalse(path.exists())
+
+    def test_failed_atomic_prune_preserves_previous_complete_log(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            logger = collector.ErrorFieldLogger(temp_dir, max_bytes=256)
+            logger.record("first", "", {"field": {"raw": 1}})
+            path = Path(temp_dir, "error_bitfields.jsonl")
+            before = path.read_bytes()
+            with patch("collector.os.replace", side_effect=OSError("simulated rename failure")):
+                logger.record("second", "", {"field": {"raw": 2}})
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_error_bitfield_log_is_bounded_and_oldest_lines_are_pruned(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            logger = collector.ErrorFieldLogger(temp_dir, max_bytes=256)
+            for i in range(10):
+                logger.record(f"sample-{i}", "M" * 40, {"field": {"raw": i}})
+            lines = Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8").splitlines()
+            self.assertLessEqual(Path(temp_dir, "error_bitfields.jsonl").stat().st_size, 256)
+            self.assertIn('"timestamp":"sample-9"', lines[-1])
+            self.assertNotIn('"timestamp":"sample-0"', "\n".join(lines))
+
+    def test_error_bitfield_history_records_only_valid_samples_and_current_display_note(self):
+        class FakeRpc:
+            def __init__(self, host): pass
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def login_read_only(self): return "mock-gecan"
+            def read_parameter(self, address):
+                sensor = collector.SENSOR_BY_ADDRESS[address]
+                if sensor.bitfield:
+                    raw = 5 + address[3] - 27
+                    return raw, float(raw)
+                return 1, 1.0
+        old_rpc, collector.RPCClient = collector.RPCClient, FakeRpc
+        try:
+            version, values, fields = collector.poll_controller("mock.invalid")
+        finally:
+            collector.RPCClient = old_rpc
+        with tempfile.TemporaryDirectory() as temp_dir:
+            logger = collector.ErrorFieldLogger(temp_dir)
+            logger.record("timestamp", "display error text", fields)
+            json.loads(Path(temp_dir, "error_bitfields.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(len(values), 16)
+        self.assertEqual(len(fields), 4)
+        self.assertEqual(fields["eos_error_bitfield_1"]["set_bits"], [0, 2])
+        field = next(s for s in collector.SENSORS if s.key.startswith("eos_error_bitfield_"))
+        config = collector.discovery_config(field, "dev", "dev/status")
+        self.assertEqual(config["value_template"], "{{ value_json.raw }}")
+        self.assertEqual(config["json_attributes_topic"], config["state_topic"])
+        self.assertEqual([c for c in (config.get("device_class"), config.get("state_class"), config.get("unit_of_measurement")) if c], [])
+        self.assertNotIn("command_topic", config)
+
+    def test_poll_rejects_out_of_range_bitfield_without_partial_log_data(self):
+        class FakeRpc:
+            def __init__(self, host): self.current = 0
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def login_read_only(self): return "mock-gecan"
+            def read_parameter(self, address):
+                sensor = collector.SENSOR_BY_ADDRESS[address]
+                if sensor.bitfield and address[3] == 29:
+                    return 0x10000, 65536.0
+                return 0, 0.0
+        old_rpc, collector.RPCClient = collector.RPCClient, FakeRpc
+        try:
+            with self.assertRaises(collector.ProtocolError):
+                collector.poll_controller("mock.invalid")
+        finally:
+            collector.RPCClient = old_rpc
+
+    def test_error_bitfield_discovery_uses_raw_state_and_json_attributes(self):
+        field = next(s for s in collector.SENSORS if s.key.startswith("eos_error_bitfield_"))
+        config = collector.discovery_config(field, "dev", "dev/status")
+        self.assertEqual(config["value_template"], "{{ value_json.raw }}")
+        self.assertEqual(config["json_attributes_topic"], config["state_topic"])
+        self.assertEqual([c for c in (config.get("device_class"), config.get("state_class"), config.get("unit_of_measurement")) if c], [])
+        self.assertNotIn("command_topic", config)
 
     def test_frame_checksum_includes_rpc_opcode_and_payload(self):
         self.assertEqual(collector.RPCClient.frame(0x3B, bytes((2, 2, 0, 0, 16))),
@@ -36,11 +166,13 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
             collector.RPCClient.decode_frame(0, bad[:2], bad[2:])
 
     def test_fixed_allowlist_and_getter_encoding(self):
-        self.assertEqual(len(collector.SENSORS), 12)
+        self.assertEqual(len(collector.SENSORS), 16)
         self.assertEqual({s.address for s in collector.SENSORS}, {
             (2, 2, 0, 16), (2, 2, 0, 8), (2, 2, 0, 9), (2, 2, 0, 10),
             (3, 3, 0, 0), (3, 3, 0, 2), (2, 3, 0, 6), (2, 3, 0, 2),
-            (2, 2, 0, 15), (2, 6, 0, 23), (2, 2, 0, 1), (3, 5, 0, 20)})
+            (2, 2, 0, 15), (2, 6, 0, 23), (2, 2, 0, 1), (3, 5, 0, 20),
+            (3, 5, 0, 27), (3, 5, 0, 28), (3, 5, 0, 29), (3, 5, 0, 30)})
+        self.assertEqual([s.address for s in collector.SENSORS if s.bitfield], [(3, 5, 0, n) for n in range(27, 31)])
         by_address = {s.address: s for s in collector.SENSORS}
         self.assertEqual((by_address[(3, 3, 0, 0)].name, by_address[(3, 3, 0, 0)].divisor),
                          ("Brennraumtemperatur T1", 10))
@@ -49,13 +181,26 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
         self.assertEqual(by_address[(2, 2, 0, 16)].default_entity_id,
                          "sensor.brunner_bhz_2_0_aussentemperatur_s11")
         self.assertEqual(by_address[(2, 3, 0, 6)].name, "Warmwasser-Zirkulationspumpe A07")
-        self.assertEqual((by_address[(2, 2, 0, 1)].unit, by_address[(3, 5, 0, 20)].name),
-                         ("L/min", "Abbrandphase"))
+        self.assertEqual(by_address[(2, 2, 0, 1)].unit, "L/min")
+        self.assertEqual(by_address[(3, 5, 0, 20)].name, "Abbrandphase")
+        self.assertEqual([s.name for s in collector.SENSORS if s.bitfield], [
+            f"EOS Fehlerbitfeld {i} (3.5.0.{i + 26})" for i in range(1, 5)])
+        self.assertTrue(all(not s.signed16 and s.divisor == 1 for s in collector.SENSORS if s.bitfield))
         client = collector.RPCClient("mock")
         client.sock = object()
         with patch.object(client, "call", return_value=(530).to_bytes(4, "big")) as call:
             self.assertEqual(client.read_parameter((2, 2, 0, 8)), (530, 53.0))
         call.assert_called_once_with(collector.RPC_GET_PARAMETER, bytes((2, 2, 0, 0, 8)))
+        error_sensor = next(s for s in collector.SENSORS if s.address == (3, 5, 0, 27))
+        with patch.object(client, "call", return_value=(0x4001).to_bytes(4, "big")):
+            self.assertEqual(client.read_parameter(error_sensor.address), (0x4001, 16385.0))
+        with patch.object(client, "call", return_value=(0x8000).to_bytes(4, "big")):
+            with self.assertRaises(collector.ProtocolError):
+                client.read_parameter(error_sensor.address)
+        for invalid_raw in (0x10000, 0xFFFFFFFF):
+            with self.subTest(invalid_raw=hex(invalid_raw)), patch.object(client, "call", return_value=invalid_raw.to_bytes(4, "big")):
+                with self.assertRaises(collector.ProtocolError):
+                    client.read_parameter(error_sensor.address)
         with patch.object(client, "call") as call:
             with self.assertRaises(ValueError): client.read_parameter((2, 2, 0, 11))
         call.assert_not_called()

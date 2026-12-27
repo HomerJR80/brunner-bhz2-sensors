@@ -1,3 +1,4 @@
+import datetime
 import json
 import logging
 import os
@@ -51,6 +52,7 @@ POLL_BACKOFF_BASE = 5
 POLL_BACKOFF_MAX = 300
 OFFLINE_AFTER_FAILURES = 2
 MQTT_RECONNECT_MAX_DELAY = 120
+ERROR_LOG_DIR = os.environ.get("BRUNNER_ERROR_LOG_DIR", "/data")
 WAIT_SLICE = 1.0  # Main loop wake-up granularity for reconnect resync and stop.
 
 
@@ -66,6 +68,7 @@ class Sensor:
     device_class: str = "temperature"
     state_class: str = "measurement"
     suggested_display_precision: int = 1
+    bitfield: bool = False
 
 
 # Fixed allowlist only. No config option accepts arbitrary parameter addresses.
@@ -98,7 +101,20 @@ SENSORS = (
     Sensor((3, 5, 0, 20), "burn_phase", "Abbrandphase", "", 1,
            default_entity_id="sensor.brunner_bhz_2_0_abbrandphase_t3",
            device_class="enum", state_class="", suggested_display_precision=0),
+    Sensor((3, 5, 0, 27), "eos_error_bitfield_1", "EOS Fehlerbitfeld 1 (3.5.0.27)", "", 1,
+           signed16=False, default_entity_id="sensor.brunner_bhz_2_0_eos_fehlerbitfeld_1",
+           device_class="", state_class="", suggested_display_precision=0, bitfield=True),
+    Sensor((3, 5, 0, 28), "eos_error_bitfield_2", "EOS Fehlerbitfeld 2 (3.5.0.28)", "", 1,
+           signed16=False, default_entity_id="sensor.brunner_bhz_2_0_eos_fehlerbitfeld_2",
+           device_class="", state_class="", suggested_display_precision=0, bitfield=True),
+    Sensor((3, 5, 0, 29), "eos_error_bitfield_3", "EOS Fehlerbitfeld 3 (3.5.0.29)", "", 1,
+           signed16=False, default_entity_id="sensor.brunner_bhz_2_0_eos_fehlerbitfeld_3",
+           device_class="", state_class="", suggested_display_precision=0, bitfield=True),
+    Sensor((3, 5, 0, 30), "eos_error_bitfield_4", "EOS Fehlerbitfeld 4 (3.5.0.30)", "", 1,
+           signed16=False, default_entity_id="sensor.brunner_bhz_2_0_eos_fehlerbitfeld_4",
+           device_class="", state_class="", suggested_display_precision=0, bitfield=True),
 )
+SENSOR_BY_ADDRESS = {sensor.address: sensor for sensor in SENSORS}
 
 
 class ProtocolError(Exception):
@@ -187,7 +203,7 @@ class RPCClient:
         return self.version
 
     def read_parameter(self, address: tuple[int, int, int, int]) -> tuple[int, float]:
-        sensor = next((s for s in SENSORS if s.address == address), None)
+        sensor = SENSOR_BY_ADDRESS.get(address)
         if sensor is None:
             raise ValueError("parameter is not in the fixed read-only allowlist")
         if self.sock is None:
@@ -198,6 +214,12 @@ class RPCClient:
         if len(result) != 4:
             raise ProtocolError("unexpected getter result length")
         raw = struct.unpack(">I", result)[0]
+        if sensor.bitfield:
+            try:
+                encode_bitfield(raw)
+            except ValueError as e:
+                raise ProtocolError(f"invalid value for {sensor.key}: {e}") from e
+            return raw, float(raw)
         numeric = raw & 0xFFFF
         if sensor.signed16 and numeric >= 0x8000:
             numeric -= 0x10000
@@ -306,8 +328,23 @@ def decode_burn_phase(raw: int) -> str:
     return BURN_PHASES.get(value, f"Unbekannt ({value})")
 
 
-def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, expiry: int = 180) -> dict[str, Any]:
+def encode_bitfield(raw: int) -> dict[str, Any]:
+    """Validate the metadata's 15-bit error word, exposing raw data and set positions.
+
+    Positions are numbered from zero at the least-significant bit. This is a
+    representation of the raw field, not a decoded error-code list.
+    """
+    if not isinstance(raw, int) or isinstance(raw, bool) or not 0 <= raw <= 0x7FFF:
+        raise ValueError("EOS error bitfield raw value must be an integer in the firmware's 15-bit range")
     return {
+        "raw": raw,
+        "hex": f"0x{raw:04X}",
+        "set_bits": [bit for bit in range(15) if raw & (1 << bit)],
+    }
+
+
+def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, expiry: int = 180) -> dict[str, Any]:
+    config = {
         "name": sensor.name,
         "unique_id": f"{device_id}_{sensor.key}",
         **({"device_class": sensor.device_class} if sensor.device_class else {}),
@@ -323,10 +360,69 @@ def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, ex
         **({"options": PUMP_OPTIONS} if sensor.device_class == "enum" else {}),
         "device": {"identifiers": [device_id], "name": "BRUNNER BHZ 2.0", "manufacturer": "BRUNNER", "model": "BHZ 2.0"},
     }
+    if sensor.bitfield:
+        config["value_template"] = "{{ value_json.raw }}"
+        config["json_attributes_topic"] = config["state_topic"]
+    return config
 
 
-def poll_controller(host: str) -> tuple[str, list[tuple[Sensor, bytes]]]:
+class ErrorFieldLogger:
+    """Append timestamped bitfield observations and atomically retain newest rows."""
+
+    def __init__(self, directory: str, max_bytes: int = 1_048_576):
+        self.path = os.path.join(directory, "error_bitfields.jsonl")
+        self.max_bytes = max_bytes
+        self._last_warning = 0.0
+        if max_bytes < 256:
+            raise ValueError("error-bitfield log size limit must be at least 256 bytes")
+
+    def record(self, timestamp: str, display_message: str, fields: dict[str, dict[str, Any]]) -> None:
+        try:
+            safe_message = display_message if isinstance(display_message, str) else ""
+            safe_message = safe_message.encode("utf-8", "replace").decode("utf-8")[:256]
+            row = {"timestamp": timestamp, "display_message": safe_message, "fields": fields}
+            encoded = (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+            self._commit_record(encoded)
+        except Exception as e:
+            self._warn(f"could not write error-bitfield history: {type(e).__name__}: {e}")
+
+    def _commit_record(self, encoded: bytes) -> None:
+        if len(encoded) > self.max_bytes:
+            self._warn("record exceeds retention cap; sample not stored")
+            return
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        try:
+            with open(self.path, "rb") as f:
+                previous = f.readlines()
+        except FileNotFoundError:
+            previous = []
+        lines = previous + [encoded]
+        while sum(map(len, lines)) > self.max_bytes:
+            lines.pop(0)
+        temporary = f"{self.path}.tmp"
+        try:
+            with open(temporary, "wb") as f:
+                f.writelines(lines)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temporary, self.path)
+        except OSError:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+
+    def _warn(self, message: str) -> None:
+        now = time.monotonic()
+        if now - self._last_warning >= 300:
+            LOG.warning("Error-bitfield history: %s", message)
+            self._last_warning = now
+
+
+def poll_controller(host: str) -> tuple[str, list[tuple[Sensor, bytes]], dict[str, dict[str, Any]]]:
     values: list[tuple[Sensor, bytes]] = []
+    bitfields: dict[str, dict[str, Any]] = {}
     with RPCClient(host) as rpc:
         version = rpc.login_read_only()
         for sensor in SENSORS:
@@ -335,10 +431,17 @@ def poll_controller(host: str) -> tuple[str, list[tuple[Sensor, bytes]]]:
                 payload = pump_state(raw).encode()
             elif sensor.key == "burn_phase":
                 payload = decode_burn_phase(raw).encode()
+            elif sensor.bitfield:
+                try:
+                    encoded = encode_bitfield(raw)
+                except ValueError as e:
+                    raise ProtocolError(f"invalid value for {sensor.key}: {e}") from e
+                payload = json.dumps(encoded).encode()
+                bitfields[sensor.key] = encoded
             else:
                 payload = f"{value:.1f}".encode()
             values.append((sensor, payload))
-    return version, values
+    return version, values, bitfields
 
 
 def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
@@ -368,6 +471,13 @@ def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
     except (RuntimeError, ValueError) as e:
         raise ConfigError(f"invalid MQTT service settings: {e}") from e
 
+    error_logger = ErrorFieldLogger(ERROR_LOG_DIR)
+    display_message = options.get("display_message", "")
+    if not isinstance(display_message, str):
+        display_message = ""
+    display_message = display_message.encode("utf-8", "replace").decode("utf-8")[:256]
+    if display_message:
+        LOG.info("Display message note for error-bitfield samples: %s", display_message)
     stop = (stop_event_factory or threading.Event)()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
@@ -411,7 +521,9 @@ def run(stop_event_factory=None, client_factory=mqtt_client) -> None:
         cycle_start = time.monotonic()
         if cycle_start >= next_poll:
             try:
-                version, values = poll_controller(host)
+                version, values, bitfields = poll_controller(host)
+                if bitfields:
+                    error_logger.record(datetime.datetime.now(datetime.timezone.utc).isoformat(), display_message, bitfields)
             except Exception as e:
                 was_healthy = healthy
                 failures += 1

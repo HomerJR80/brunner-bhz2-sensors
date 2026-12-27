@@ -9,7 +9,7 @@ from pathlib import Path
 import collector
 
 APP = Path(__file__).resolve().parent
-IMAGE = "local/brunner-bhz2-sensors:0.1.11"
+IMAGE = "local/brunner-bhz2-sensors:0.1.15"
 
 
 def read_exact(sock, size):
@@ -118,16 +118,22 @@ def container_harness(expected_online, deadline_s=20.0):
     """
     import time
     online = []
+    config_messages = []
+    state_messages = []
     real_publish = collector.publish
 
     def counting_publish(client, topic, payload, retain=True):
         real_publish(client, topic, payload, retain)
+        if topic.endswith("/config"):
+            config_messages.append((topic, payload))
+        elif topic.endswith("/state") and topic != collector.AVAILABILITY_TOPIC:
+            state_messages.append((topic, payload))
         if topic == collector.AVAILABILITY_TOPIC and payload == b"online":
             online.append(time.monotonic())
 
     class Stop:
         def __init__(self): self.deadline = time.monotonic() + deadline_s; self.flag = False
-        def is_set(self): return self.flag or len(online) >= expected_online or time.monotonic() > self.deadline
+        def is_set(self): return self.flag or (len(config_messages) >= 16 and len(online) >= expected_online) or time.monotonic() > self.deadline
         def set(self): self.flag = True
         def wait(self, n): time.sleep(min(n, 0.05))
 
@@ -147,6 +153,8 @@ def container_harness(expected_online, deadline_s=20.0):
     collector.run(stop_event_factory=Stop)
     if len(online) < expected_online:
         raise SystemExit(f"only {len(online)} of {expected_online} online publishes")
+    if len(config_messages) != 16 or len(state_messages) < 16:
+        raise SystemExit(f"expected 16 discovery configs and 16+ state publishes; got {len(config_messages)} configs and {len(state_messages)} states")
 
 
 def run_container(broker):
@@ -155,7 +163,7 @@ def run_container(broker):
     expected = 2 if broker.drop_after_online else 1
     cmd = ["docker", "run", "--rm", "--network", "host", "--entrypoint", "python3",
            "-v", f"{APP}:/tests:ro", "-v", f"{options}:/data/options.json:ro",
-           "-e", "MQTT_HOST=127.0.0.1", "-e", f"MQTT_PORT={broker.port}",
+           "-e", "BRUNNER_ERROR_LOG_DIR=/tmp/brunner-error-log", "-e", "MQTT_HOST=127.0.0.1", "-e", f"MQTT_PORT={broker.port}",
            IMAGE, "-c", f"import sys;sys.path.insert(0,'/tests');import test_mock_mqtt as t;t.container_harness({expected})"]
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
@@ -181,8 +189,8 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         cfg = [m for m in broker.messages if m[0].endswith("/config")]
         states = [m for m in broker.messages if m[0].endswith("/state")]
-        self.assertEqual(len(cfg), 12)
-        self.assertEqual(len(states), 12)
+        self.assertEqual(len(cfg), 16)
+        self.assertEqual(len(states), 32)  # 16 on initial poll + 16 retained-state resync
         by_topic = {topic: json.loads(payload) for topic, payload, _, _ in cfg}
         self.assertIn("combustion_temperature_t1", " ".join(by_topic))
         self.assertIn("chimney_temperature_t3", " ".join(by_topic))
@@ -193,6 +201,13 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/dhw_circulation_pump_a07/config"]["options"],
                          ["Aus", "Ein", "Unbekannt"])
         self.assertTrue(all(c["expire_after"] == 900 for c in by_topic.values()))
+        err1 = by_topic["homeassistant/sensor/brunner_bhz2/eos_error_bitfield_1/config"]
+        err1_state = next(p for topic, p, _, _ in broker.messages if topic == "brunner_bhz2/eos_error_bitfield_1/state")
+        self.assertEqual(json.loads(err1_state), {"raw": 123, "hex": "0x007B", "set_bits": [0, 1, 3, 4, 5, 6]})
+        self.assertEqual(err1["value_template"], "{{ value_json.raw }}")
+        self.assertEqual(err1["json_attributes_topic"], err1["state_topic"])
+        self.assertEqual(len(cfg), 16)
+        self.assertEqual(len(states), 32)
         self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["unique_id"],
                          "brunner_bhz2_outdoor_temperature_s11")
         self.assertEqual(by_topic["homeassistant/sensor/brunner_bhz2/outdoor_temperature_s11/config"]["default_entity_id"],
@@ -200,7 +215,7 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertTrue(all(q == 1 and retain for _,_,q,retain in cfg+states))
         self.assertTrue(any(t == "brunner_bhz2/status" and p == b"online" for t,p,_,_ in broker.messages))
         self.assertTrue(any(t == "brunner_bhz2/status" and p == b"offline" for t,p,_,_ in broker.messages))
-        self.assertTrue(all("command_topic" not in json.loads(p) for _,p,_,_ in cfg))
+        self.assertTrue(all("command_topic" not in json.loads(p) for _, p, _, _ in cfg))
 
     def test_container_restores_online_after_broker_drop_and_lwt(self):
         broker = Broker(drop_after_online=True)
@@ -212,8 +227,8 @@ class RealPahoMockBrokerTests(unittest.TestCase):
         self.assertEqual(status, [b"online", b"offline", b"online", b"offline"], status)
         lwt = [i for i, m in enumerate(broker.messages) if m[:2] == ("brunner_bhz2/status", b"offline")][0]
         after = broker.messages[lwt + 1:]
-        self.assertEqual(sum(t.endswith("/config") for t, _, _, _ in after), 12)
-        self.assertEqual(sum(t.endswith("/state") for t, _, _, _ in after), 12)
+        self.assertEqual(sum(t.endswith("/config") for t, _, _, _ in after), 16)
+        self.assertEqual(sum(t.endswith("/state") for t, _, _, _ in after), 16)
 
 
 if __name__ == "__main__": unittest.main()

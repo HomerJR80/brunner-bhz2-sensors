@@ -1,5 +1,6 @@
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -49,17 +50,18 @@ class SimulatedRunTests(unittest.TestCase):
         mqtt = Mqtt()
         StopAfterCycle.checks = 0
         with (
-            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300}),
+            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300, "error_log_dir": "/tmp/brunner-test-log"}),
             patch.object(collector, "mqtt_service", return_value=("mock-broker", 1883, None, None, False)),
             patch.object(collector, "mqtt_client", return_value=mqtt),
             patch.object(collector, "RPCClient", Rpc),
             patch.object(collector.signal, "signal"),
+            patch.object(collector, "ERROR_LOG_DIR", tempfile.mkdtemp(prefix="brunner-test-log-")),
         ):
             collector.run(stop_event_factory=StopAfterCycle, client_factory=lambda *args: mqtt)
         configs = [(t, json.loads(p)) for t, p, _, _ in mqtt.messages if t.endswith("/config")]
         states = [(t, p.decode()) for t, p, _, _ in mqtt.messages if t.endswith("/state")]
-        self.assertEqual(len(configs), 12)
-        self.assertEqual(len(states), 12)
+        self.assertEqual(len(configs), 16)
+        self.assertEqual(len(states), 16)
         configs_by_topic = {topic: config for topic, config in configs}
         self.assertIn("homeassistant/sensor/brunner_bhz2/combustion_temperature_t1/config", configs_by_topic)
         self.assertIn("homeassistant/sensor/brunner_bhz2/chimney_temperature_t3/config", configs_by_topic)
@@ -85,11 +87,12 @@ class SimulatedRunTests(unittest.TestCase):
             args[-1]()
             return mqtt
         with (
-            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300}),
+            patch.object(collector, "load_options", return_value={"controller_host": "mock.invalid", "update_interval": 300, "error_log_dir": "/tmp/brunner-test-log"}),
             patch.object(collector, "mqtt_service", return_value=("mock-broker", 1883, None, None, False)),
             patch.object(collector, "mqtt_client", return_value=mqtt),
             patch.object(collector, "RPCClient", Rpc),
             patch.object(collector.signal, "signal"),
+            patch.object(collector, "ERROR_LOG_DIR", tempfile.mkdtemp(prefix="brunner-test-log-")),
         ):
             collector.run(stop_event_factory=StopAfterCycle, client_factory=factory)
         statuses = [p for t, p, _, _ in mqtt.messages if t == "brunner_bhz2/status"]

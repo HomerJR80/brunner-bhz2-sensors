@@ -1,6 +1,6 @@
 # BHZ 2.0 Sensoren
 
-This add-on reads twelve fixed values from a BRUNNER BHZ 2.0 display via GECAN RPC on TCP port 5434 and publishes them as read-only MQTT Discovery sensors. It sends no write or control commands. It is experimental and **not a safety device**. It has not yet been validated inside a Home Assistant Supervisor or against all twelve live values.
+This add-on reads sixteen fixed telemetry/status values. Version 0.1.14 adds four read-only EOS error fields at `3.5.0.27`–`3.5.0.30`. Each error entity exposes the raw word plus its hexadecimal representation and the zero-based bit positions set. These positions are not error descriptions. The add-on performs no write/control calls; a read-only RPC may still cause network, CAN or cache activity. The add-on is experimental and **not a safety device**.
 
 ## Setup
 
@@ -13,7 +13,8 @@ This add-on reads twelve fixed values from a BRUNNER BHZ 2.0 display via GECAN R
 | Option | Default | Description |
 |---|---|---|
 | `controller_host` | empty | Display address; required. If it is blank, the add-on stops with a configuration error. |
-| `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll creates a new TCP connection, performs a read-only login and reads twelve values. Keep the interval conservative. |
+| `update_interval` | `300` | Poll interval in seconds (10–3600). Each poll opens a new TCP connection, performs a read-only login, and reads sixteen fixed values. Keep the interval conservative. |
+| `display_message` | empty | Optional manually entered display message, stored as context in each local bitfield history record. It is not obtained from the controller. |
 
 The minimum interval is a safety-oriented configuration limit, not a guarantee that every permitted polling frequency is harmless. No full-set live load validation has been done at 10 seconds.
 
@@ -30,9 +31,8 @@ If the broker is on another host or the network is not trusted, configure it to 
 
 ## Entities
 
-- Temperatures (°C, one decimal place): outdoor S11, buffer top/middle/bottom S03–S05, combustion chamber T1, chimney T3, circulation return S10, circulation setpoint.
-- Warm-water volume flow T2 (L/min, raw ÷ 10).
-- Pump outputs A07/A03 as enum sensors: raw 0 = `Aus`, raw 1 = `Ein`. Any other raw value is shown as `Unbekannt` and is never interpreted as on.
+- EOS error bitfields 1–4 (`3.5.0.27`–`.30`): raw numeric state, hexadecimal word and set-bit-position list (zero-based) in entity attributes. No message meanings are assigned.
+- Existing telemetry sensors: temperatures (°C), warm-water volume flow T2 (L/min, raw ÷ 10), and pump outputs A07/A03 as enum sensors (raw 0 = `Aus`, raw 1 = `Ein`, other values = `Unbekannt`).
 
 ## Availability
 
@@ -44,6 +44,7 @@ If the broker is on another host or the network is not trusted, configure it to 
 
 - **Sensor sentinel values:** the firmware may use special raw values (for example for an open or shorted probe). There is no live/test evidence for them, so these values are currently published as normal numbers. No sentinel filtering has been guessed.
 - **Phase/status semantics:** `3.5.0.20` is an EOS burn phase. This is distinct from the BHZ node-2 `S12 Kachelofen/Kessel` temperature and from EOS `T3` (named `Schornstein` in the firmware metadata).
-- **Error bitfields:** `3.5.0.27–.30` are not included in this version; when an error bit appears, compare it with the display before decoding and adding a human-readable mapping.
+- **Error-bitfield collection:** each successful poll appends one UTC-timestamped snapshot of the four raw values, hexadecimal values and set-bit positions to `/data/error_bitfields.jsonl`. The optional `display_message` option is user-entered context, not read from the appliance. The log cap is enforced on the complete candidate file: new records are staged with retained newest history in a temporary file and atomically replace the current JSONL only when complete. A single row whose encoded size exceeds the 1 MiB cap is discarded. A failed staging or atomic replacement preserves the previous complete file, and write failures warn at most once every five minutes. Values are validated against the 15-bit range; unknown error meanings are not inferred. The add-on remains read-only toward the appliance; the log is local data in `/data`.
+
 - Only `amd64` has been built and tested.
-- This add-on has been run under a Home Assistant Supervisor on the user's installation (version 0.1.9). Version 0.1.11, with the burn-phase entity, has not yet been installed or validated there.
+- The add-on has been run under a Home Assistant Supervisor on the user's installation (version 0.1.9). Version 0.1.14 has not yet been installed or validated there.

@@ -1,8 +1,30 @@
 # Changelog
 
+## 0.1.15
+
+- Prevent diagnostic-log formatting/I/O failures (including invalid Unicode in the optional user note) from affecting controller poll availability. Sanitize notes and fall back to empty for non-string values.
+- Isolate test log writes in temporary directories so host test runs never write `/data`.
+- Document `display_message` in the add-on options table.
+
+## 0.1.14
+
+- Improved the mock-broker test so it verifies actual outbound Discovery publishes; the mock broker itself does not model MQTT subscriptions.
+- Added transactional, size-capped JSONL logging of valid bitfield snapshots at `/data/error_bitfields.jsonl`; each poll records the user-entered display note and UTC timestamp. A record exceeding the cap is discarded; failed replace retains the prior file.
+
+## 0.1.13
+
+- Added the optional manual `display_message` context field to add-on options. The collector stores a UTC-timestamped snapshot of valid bitfield raw/hex/set-bit data to `/data/error_bitfields.jsonl` each successful poll; persistent history is capped at 1 MiB with atomic pruning. The note is not read from the device and no error meanings are decoded.
+- Tightened all four bitfield validations: check the complete 32-bit RPC result against firmware metadata range 0–32767; reject out-of-range values, booleans and non-integer helper input instead of masking.
+
+## 0.1.12
+
+- Added the read-only EOS burn-phase enum sensor at `3.5.0.20`, decoded using the firmware phase labels; unknown codes remain explicit.
+- Added four fixed read-only EOS diagnostic bitfield sensors (`3.5.0.27`–`.30`) with raw value and set-bit attributes. Values outside firmware metadata range 0–32767 are rejected rather than masked.
+- Added a bounded JSONL history in `/data/error_bitfields.jsonl` and an optional `display_message` note, to correlate the sampled raw fields with user-observed display messages.
+
 ## 0.1.11
 
-- Add the read-only EOS burn-phase enum sensor at `3.5.0.20`, decoded using the firmware phase labels; unknown codes remain explicit.
+- Added the read-only EOS burn-phase enum sensor at `3.5.0.20`, decoded using the firmware phase labels; unknown codes remain explicit.
 
 ## 0.1.10
 

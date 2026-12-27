@@ -39,7 +39,7 @@ class PumpStateTests(unittest.TestCase):
         FakeRpc.pump_raw = raw
         orig, collector.RPCClient = collector.RPCClient, FakeRpc
         try:
-            _version, values = collector.poll_controller("mock.invalid")
+            _version, values, _bitfields = collector.poll_controller("mock.invalid")
         finally:
             collector.RPCClient = orig
         return {s.key: p for s, p in values if s.key in collector.PUMP_KEYS}
@@ -70,7 +70,7 @@ class ExpiryTests(unittest.TestCase):
         h = RunHarness(interval=10)
         client = h.run([False])
         configs = [json.loads(p) for t, p, _, _ in client.messages if t.endswith("/config")]
-        self.assertEqual(len(configs), 12)
+        self.assertEqual(len(configs), 16)
         self.assertTrue(all(c["expire_after"] == 30 for c in configs), configs[0]["expire_after"])
 
     def test_readme_documents_expiry_rule(self):
@@ -83,12 +83,16 @@ class RepositoryHygieneTests(unittest.TestCase):
         readme = (ADDON / "README.md").read_text()
         self.assertIn("Observed on this installation:", readme)
         self.assertIn("0.1.9 was running", readme)
-        self.assertIn("0.1.11 has not yet been installed or validated", readme)
+        self.assertIn("Version 0.1.14 has not yet been installed or validated", readme)
         self.assertNotIn("Verified target:", readme)
 
     def test_interval_minimum_is_consistent_in_config_docs_and_runtime(self):
         config = (ADDON / "config.yaml").read_text()
         self.assertIn("update_interval: int(10,3600)", config)
+        self.assertIn("display_message: str", config)
+        self.assertIn('display_message: ""', config)
+        self.assertNotIn("error_log_dir", config)
+        self.assertIn("1 MiB", (ADDON / "DOCS.md").read_text())
         docs = (ADDON / "DOCS.md").read_text()
         self.assertIn("10–3600", docs)
 
@@ -109,7 +113,7 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_version_is_consistent_across_config_tests_docs_and_changelog(self):
         version = addon_version()
-        self.assertEqual(version, "0.1.11")
+        self.assertEqual(version, "0.1.15")
         import test_mock_mqtt
         self.assertEqual(test_mock_mqtt.IMAGE, f"local/brunner-bhz2-sensors:{version}")
         readme = (ADDON / "README.md").read_text()
@@ -128,8 +132,9 @@ class RepositoryHygieneTests(unittest.TestCase):
     def test_open_points_without_evidence_are_documented_not_guessed(self):
         docs = (ADDON / "DOCS.md").read_text()
         self.assertIn("sentinel", docs)
-        self.assertIn("Phase/status semantics", docs)
-        self.assertIn("Error bitfields", docs)
+        self.assertIn("sixteen fixed values", docs)
+        self.assertIn("exceeds the 1 MiB cap", docs)
+        self.assertIn("/data/error_bitfields.jsonl", docs)
 
     def test_ci_runs_ruff_shellcheck_unittest_and_image_build(self):
         ci = (REPO / ".github/workflows/ci.yaml").read_text()
