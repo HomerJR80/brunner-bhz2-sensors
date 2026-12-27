@@ -1,37 +1,34 @@
 # Changelog
 
-## 0.1.16
+## 0.1.16 - 2026-12-27
 
 - Error-bitfield history is now written on change plus an hourly heartbeat instead of on every poll; unchanged values no longer rewrite the file (reduces SD-card wear and keeps the history relevant).
 - Every change of the raw values is additionally printed to the add-on log (visible in the Home Assistant UI) with raw, hex and set-bit positions.
 - Documented the startup semantics of the `display_message` note and the write strategy in README/DOCS.
+- Burn-phase default entity id dropped the misleading `_t3` suffix; SIGKILL exits are now logged by the finish script.
 
-## 0.1.15
+## 0.1.15 - 2026-12-27
 
 - Out-of-range EOS error-bitfield values now affect only that one entity: the raw word is logged (hex), its state publish is skipped and the entity expires; the other fifteen sensors stay online instead of a whole-poll failure.
 - Sanitized the optional `display_message` note (invalid Unicode replaced, non-strings ignored) and moved record encoding into the logger's guarded write path so diagnostics can never fail a poll.
 - Fixed mock-broker test assertions to be resilient to reconnect/resync timing, aligned README/DOCS version strings to 0.1.15 and removed the dead `error_log_dir` test option.
 - Isolated test log writes in temporary directories so host test runs never write `/data`.
 
-## 0.1.14
+## 0.1.14 - 2026-12-27
 
 - Improved the mock-broker test so it verifies actual outbound Discovery publishes; the mock broker itself does not model MQTT subscriptions.
 - Added transactional, size-capped JSONL logging of valid bitfield snapshots at `/data/error_bitfields.jsonl`; each poll records the user-entered display note and UTC timestamp. A record exceeding the cap is discarded; failed replace retains the prior file.
 
-## 0.1.13
+## 0.1.13 - 2026-12-27
 
 - Added the optional manual `display_message` context field to add-on options. The collector stores a UTC-timestamped snapshot of valid bitfield raw/hex/set-bit data to `/data/error_bitfields.jsonl` each successful poll; persistent history is capped at 1 MiB with atomic pruning. The note is not read from the device and no error meanings are decoded.
 - Tightened all four bitfield validations: check the complete 32-bit RPC result against firmware metadata range 0–32767; reject out-of-range values, booleans and non-integer helper input instead of masking.
 
-## 0.1.12
+## 0.1.12 - 2026-12-27
 
 - Added the read-only EOS burn-phase enum sensor at `3.5.0.20`, decoded using the firmware phase labels; unknown codes remain explicit.
 - Added four fixed read-only EOS diagnostic bitfield sensors (`3.5.0.27`–`.30`) with raw value and set-bit attributes. Values outside firmware metadata range 0–32767 are rejected rather than masked.
 - Added a bounded JSONL history in `/data/error_bitfields.jsonl` and an optional `display_message` note, to correlate the sampled raw fields with user-observed display messages.
-
-## 0.1.11
-
-- Added the read-only EOS burn-phase enum sensor at `3.5.0.20`, decoded using the firmware phase labels; unknown codes remain explicit.
 
 ## 0.1.10
 

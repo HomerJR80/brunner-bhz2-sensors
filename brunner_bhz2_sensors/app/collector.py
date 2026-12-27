@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import json
 import logging
 import os
@@ -99,7 +100,7 @@ SENSORS = (
            default_entity_id="sensor.brunner_bhz_2_0_warmwasser_volumenstrom_t2",
            device_class="volume_flow_rate", state_class="measurement", suggested_display_precision=1),
     Sensor((3, 5, 0, 20), "burn_phase", "Abbrandphase", "", 1,
-           default_entity_id="sensor.brunner_bhz_2_0_abbrandphase_t3",
+           default_entity_id="sensor.brunner_bhz_2_0_abbrandphase",
            device_class="enum", state_class="", suggested_display_precision=0),
     Sensor((3, 5, 0, 27), "eos_error_bitfield_1", "EOS Fehlerbitfeld 1 (3.5.0.27)", "", 1,
            signed16=False, default_entity_id="sensor.brunner_bhz_2_0_eos_fehlerbitfeld_1",
@@ -185,9 +186,6 @@ class RPCClient:
         return self.decode_frame(rpc, header, tail)
 
     def login_read_only(self) -> str:
-        import datetime
-        import hashlib
-
         version_data = self.call(RPC_VERSION)
         self.version = version_data.split(b"\0", 1)[0].decode("ascii", "replace")
         if not self.version.startswith("libgecan-1"):

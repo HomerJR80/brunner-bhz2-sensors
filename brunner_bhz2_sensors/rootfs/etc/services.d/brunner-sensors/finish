@@ -11,7 +11,11 @@ signal="${2:-0}"
 if [[ "${exit_code}" -eq 256 ]]; then
   # S6 uses 256 when it kills a service while stopping it. A requested container
   # shutdown must halt cleanly; SIGKILL as well as SIGTERM may be shutdown-driven.
-  if [[ "${signal}" -eq 15 || "${signal}" -eq 9 ]]; then
+  if [[ "${signal}" -eq 15 ]]; then
+    exec /run/s6/basedir/bin/halt
+  fi
+  if [[ "${signal}" -eq 9 ]]; then
+    bashio::log.warning "Collector was killed with SIGKILL (possible OOM-kill); stopping the add-on."
     exec /run/s6/basedir/bin/halt
   fi
   exit_code=$((128 + signal))

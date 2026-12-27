@@ -354,7 +354,10 @@ class ServiceScriptTests(unittest.TestCase):
         self.assertIn("finish", (ADDON / "Dockerfile").read_text())
         # S6 may call finish with 256/15 for SIGTERM when stopping a service;
         # this must halt the container, not exit 0 and relaunch the service.
-        self.assertIn('if [[ "${signal}" -eq 15 || "${signal}" -eq 9 ]]; then', text)
+        # SIGKILL (9) also halts, but with a visible warning (possible OOM-kill).
+        self.assertIn('if [[ "${signal}" -eq 15 ]]; then', text)
+        self.assertIn('if [[ "${signal}" -eq 9 ]]; then', text)
+        self.assertIn('SIGKILL', text)
         self.assertIn('exec /run/s6/basedir/bin/halt', text)
         self.assertIn('exit_code=$((128 + signal))', text)
         self.assertNotIn('exit 0  # Normal stop', text)
