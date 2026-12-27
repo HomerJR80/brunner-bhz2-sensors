@@ -26,7 +26,10 @@ class AdditionalConfirmedSensorTests(unittest.TestCase):
         config = collector.discovery_config(phase, "dev", "dev/status")
         self.assertNotIn("device_class", config)
         self.assertNotIn("options", config)
+        self.assertNotIn("suggested_display_precision", config)
         self.assertNotIn("command_topic", config)
+        temperature = next(s for s in collector.SENSORS if s.key == "combustion_temperature_t1")
+        self.assertIn("suggested_display_precision", collector.discovery_config(temperature, "dev", "dev/status"))
         self.assertEqual(collector.decode_burn_phase(4), "Stufe 3 - Abbrand")
 
     def test_kachelofen_kessel_s12_is_in_the_allowlist(self):

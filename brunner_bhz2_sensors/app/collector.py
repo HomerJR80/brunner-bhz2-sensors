@@ -356,7 +356,10 @@ def discovery_config(sensor: Sensor, device_id: str, availability_topic: str, ex
         "payload_not_available": "offline",
         "expire_after": expiry,
         **({"unit_of_measurement": sensor.unit} if sensor.unit else {}),
-        "suggested_display_precision": sensor.suggested_display_precision,
+        # A display precision implies a numeric sensor; text sensors such as the
+        # burn phase must not carry it, or HA rejects their text states.
+        **({"suggested_display_precision": sensor.suggested_display_precision}
+           if (sensor.unit or sensor.device_class or sensor.bitfield) else {}),
         **({"options": PUMP_OPTIONS} if sensor.device_class == "enum" else {}),
         "device": {"identifiers": [device_id], "name": "BRUNNER BHZ 2.0", "manufacturer": "BRUNNER", "model": "BHZ 2.0"},
     }

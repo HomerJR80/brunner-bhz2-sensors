@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20 - 2026-12-27
+
+- Fixed the burn-phase entity staying unavailable: the discovery payload no longer sends `suggested_display_precision` for text sensors, which made Home Assistant treat the phase text as an invalid numeric value.
+
 ## 0.1.19 - 2026-12-27
 
 - Buffer entity friendly names reordered to `Pufferspeicher S03 oben`, `Pufferspeicher S04 Mitte`, `Pufferspeicher S05 unten` so they sort by sensor number in the overview (entity IDs unchanged).
